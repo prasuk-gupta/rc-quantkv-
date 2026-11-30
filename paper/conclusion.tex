@@ -154,4 +154,8 @@ decodes through an evicted cache and checks the result against a full cache
 with the same positions masked, one that asserts every arm at a given
 budget retains an identical token count, and one that asserts quantization
 does not alter the retained token set.
-The code and the results file are available from the authors on request.
+The code, the configurations, the seeds and the raw results file are
+public at \url{https://github.com/prasuk-gupta/rc-quantkv-}, together
+with scripts/reproduce.py, which regenerates every table and figure in
+this paper from the results file and whose \texttt{--check} mode
+reports any artefact that has drifted from it.
