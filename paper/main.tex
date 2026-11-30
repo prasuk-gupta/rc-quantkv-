@@ -1,0 +1,134 @@
+% ===================================================================
+% RC-QuantKV --- conference paper
+%
+% Overleaf: upload this whole folder, set the compiler to pdfLaTeX and
+% the main document to main.tex. No template was specified by the
+% professor, so IEEEtran (conference mode) is used; swap \documentclass
+% if the department requires ACM or Springer LNCS.
+%
+% Numbers in sections/tab_*.tex are GENERATED from the results file by
+%     node scripts/make_paper_tables.js
+% Do not hand-edit those files --- edit the results pipeline instead.
+% ===================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+% Both are needed: `algorithmic` supplies \STATE/\WHILE etc., while
+% `algorithm` supplies the float wrapper. IEEEtran defines neither, so
+% omitting the second gives "Environment algorithm undefined".
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% -------------------------------------------------------------------
+% HOUSE STYLE  (review comments on the first compiled draft)
+% -------------------------------------------------------------------
+% 1. Captions set in the body font. IEEEtran sets table captions in
+%    small caps, which made the long table captions hard to read. The
+%    caption package replaces \@makecaption and has IEEEtran support.
+\usepackage{caption}
+\captionsetup{%
+  font=small,
+  labelfont=bf,            % "TABLE I" / "Fig. 1" stands out, nothing else
+  textfont=normalfont,     % no small caps in the caption text
+  labelsep=period,
+  justification=justified,
+  singlelinecheck=false}
+% Captions sit ABOVE both tables and figures. The \caption command is
+% placed before the content in every float; this only fixes the spacing.
+\captionsetup[table]{skip=4pt}
+\captionsetup[figure]{skip=4pt}
+
+% 2. Section and subsection headings in bold. IEEEtran sets them in
+%    small-caps roman; \@startsection is re-issued with \bfseries and the
+%    original spacing. Numbering is untouched, so \thesection stays Roman
+%    and subsections stay lettered. \subsubsection keeps IEEEtran's
+%    run-in italic style deliberately: it reads as a lead-in, not a break.
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}%
+  {3.0ex \@plus 1ex \@minus .2ex}%
+  {1.2ex \@plus .2ex}%
+  {\normalfont\normalsize\bfseries\centering}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}%
+  {2.5ex \@plus 1ex \@minus .2ex}%
+  {0.9ex \@plus .2ex}%
+  {\normalfont\normalsize\bfseries}}
+\makeatother
+
+% 3. More room for floats: the figures are now full width, and a paper
+%    with 13 tables and 5 figures can otherwise exhaust LaTeX's float
+%    registers and stop with "Too many unprocessed floats".
+\usepackage{morefloats}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{5}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+
+\graphicspath{{./}}
+
+% A visible marker for anything still unverified. Set \showtodos to
+% \newcommand{\TODO}[1]{} before submission to hide them all at once.
+\newcommand{\TODO}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\yes}{\checkmark}
+\newcommand{\no}{--}
+
+\begin{document}
+
+% -------------------------------------------------------------------
+% TITLE
+% -------------------------------------------------------------------
+% Title per Review 1, item 10. The reviewer's point is that "Beats" is
+% stronger than the evidence: the oracle experiment supports it, the
+% deployable probe pipeline does not. This is his own suggested wording.
+\title{Role-Conditional KV-Cache Compression for\\
+Schema-Dense LLM Inputs:\\
+Budget Reservation versus Score Reweighting}
+
+% AUTHOR BLOCK
+% All four authors are at one institution, so a single \IEEEauthorblockN
+% carries the names and one \IEEEauthorblockA the shared affiliation.
+% Email addresses were not supplied; add a line here if the venue wants them.
+\author{
+\IEEEauthorblockN{Pranav Mahajan, Prasuk Gupta, Shaurya Pratap Singh,
+and Touseef Iqbal}
+\IEEEauthorblockA{\textit{School of Computer Science} \\
+\textit{University of Petroleum and Energy Studies (UPES)} \\
+Dehradun, India}
+}
+
+\maketitle
+
+% -------------------------------------------------------------------
+\begin{abstract}
+\input{abstract}
+\end{abstract}
+
+\begin{IEEEkeywords}
+large language models, KV cache, cache eviction, quantization,
+inference efficiency, structured data, linear probing
+\end{IEEEkeywords}
+
+% -------------------------------------------------------------------
+\input{introduction}
+\input{related_work}
+\input{methodology}
+\input{results}
+\input{conclusion}
+
+% -------------------------------------------------------------------
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

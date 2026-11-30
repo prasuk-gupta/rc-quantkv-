@@ -1,0 +1,34 @@
+{
+  "json": {
+    "text": "[\n  {\n    \"id\": \"rec_5225\",\n    \"discount\": 469.744,\n    \"last_error\": \"k<8 & v>3\"\n  },\n  {\n    \"id\": \"rec_4643\",\n    \"discount\": 535.74,\n    \"last_error\": \"a=2, b=1\"\n  }\n]",
+    "delimiter_token_fraction": 0.3880526591822312
+  },
+  "json_compact": {
+    "text": "[{\"id\":\"rec_1443\",\"quantity\":-672.9,\"note\":\"2026-10-07T08:51:21Z\"},{\"id\":\"rec_5117\",\"quantity\":945.79,\"note\":\"p=0|q=1\"}]",
+    "delimiter_token_fraction": 0.190809687267716
+  },
+  "xml": {
+    "text": "<records>\n  <record>\n    <id>rec_7702</id>\n    <cost_center>val_5b5a35f3</cost_center>\n    <build_tag>91134</build_tag>\n  </record>\n  <record>\n    <id>rec_8381</id>\n    <cost_center>val_7e5a85</cost_center>\n    <build_tag>amber bravo copper stone maple</build_tag>\n  </record>\n</records>",
+    "delimiter_token_fraction": 0.36008766430362427
+  },
+  "yaml": {
+    "text": "- id: rec_4285\n  tenant: sierra alpha echo\n  ratio: null\n- id: rec_5001\n  tenant: maple delta\n  ratio: amber orbit echo\n",
+    "delimiter_token_fraction": 0.2756537666982637
+  },
+  "csv": {
+    "text": "id,shard,parent_ref\nrec_8327,p=6|q=2,river bravo alpha bravo\nrec_7863,copper tango river alpha tango,tango delta amber copper\n",
+    "delimiter_token_fraction": 0.09016249728027989
+  },
+  "markdown_table": {
+    "text": "| id | ratio | session_key |\n|---|---|---|\n| rec_7468 | val_6b99 | stone alpha tango |\n| rec_1381 | val_ca0fade7 | val_a3ff |\n",
+    "delimiter_token_fraction": 0.2163222706599471
+  },
+  "html_table": {
+    "text": "<table>\n  <tr><th>id</th><th>discount_591</th><th>created_at</th></tr>\n  <tr><td>rec_3266</td><td>river sierra</td><td>234</td></tr>\n  <tr><td>rec_9028</td><td>stone alpha</td><td>6602</td></tr>\n</table>",
+    "delimiter_token_fraction": 0.498574178522791
+  },
+  "logfmt": {
+    "text": "id=rec_0281 quantity_71f= batch_size=-329.1\nid=rec_2810 quantity_71f=true batch_size=\"maple copper delta amber\"\n",
+    "delimiter_token_fraction": 0.10131135289653503
+  }
+}

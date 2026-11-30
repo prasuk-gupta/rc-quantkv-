@@ -1,0 +1,80 @@
+# Role-weight policy directions, run as competing arms rather than assumed.
+#
+# The project brief and the prior art disagree about WHICH structural role should
+# be suppressed, so the direction is treated as an experimental variable.
+#
+#   arXiv 2607.13205 (Mandal 2026), the paper this project reproduces, runs a
+#   counterfactual that bans each role from retention in turn and concludes:
+#   "evicting every KEY token is the best deployable policy, while delimiters and
+#   values are both required scaffold."
+#
+#   The original brief assumed the opposite -- suppress delimiters, partly protect
+#   keys -- on the theory that delimiters are the attention sinks.
+#
+# Both are implemented. The ablation decides.
+
+variants:
+
+  suppress_delimiter:
+    # The project brief's original direction.
+    # scripts/analyze_bias.py calibrated w_delimiter = 0.68 on Qwen2.5-0.5B by
+    # inverting VATP's residual over-ranking; 0.2 over-corrects, pushing
+    # delimiters below values of equal salience.
+    description: "Brief's direction: discount delimiters, partly discount keys"
+    role_weights: {delimiter: 0.68, key: 0.85, value: 1.0}
+
+  suppress_delimiter_aggressive:
+    # The brief's literal weights, kept so the over-correction is measurable
+    # rather than merely argued.
+    description: "Brief's literal weights (expected to over-correct)"
+    role_weights: {delimiter: 0.2, key: 0.65, value: 1.0}
+
+  suppress_key:
+    # The prior art's conclusion: keys evicted, delimiters retained as scaffold.
+    description: "Prior art (2607.13205): evict keys, keep delimiters and values"
+    role_weights: {delimiter: 1.0, key: 0.1, value: 1.0}
+
+  suppress_key_soft:
+    # Same direction, less absolute -- a query still has to match a key to locate
+    # its value, so fully banning keys may hurt retrieval on some query forms.
+    description: "Prior art direction, softened"
+    role_weights: {delimiter: 1.0, key: 0.4, value: 1.0}
+
+  binary_content:
+    # Motivated by this project's own measurement: keys came out attention-neutral
+    # (1.05x exposure-normalised), so the 3-way split may collapse to 2-way.
+    description: "Two-way: structure vs content, keys treated as content"
+    role_weights: {delimiter: 0.68, key: 1.0, value: 1.0}
+
+  uniform:
+    # Control. Equivalent to plain VATP -- isolates what role weighting adds.
+    description: "Control: no role conditioning (equals VATP)"
+    role_weights: {delimiter: 1.0, key: 1.0, value: 1.0}
+
+# Every variant runs at each budget in configs/eval_benchmarks.yaml:budget_sweep,
+# in fp16 and again under INT4 KV quantization. The fp16 arms reproduce the prior
+# art; the INT4 arms are this project's contribution, since 2607.13205 reports
+# fp16-only runs and names 4-bit KV quantization as future work.
+
+# --------------------------------------------------------------------------------
+# Budget QUOTAS for the `rc_quota` arm -- the base paper's actual allocator.
+#
+# These are not score multipliers. Each value is a share of the evictable budget
+# reserved for that role; tokens compete only against their own role. arXiv
+# 2607.13205 (Algorithm 1) uses alpha = {VALUE .70, DELIM .20, PROSE .05, WS .05,
+# KEY alpha_KEY}, with alpha_KEY in [0, 0.2] the single tuned hyperparameter.
+# Mapped onto this project's three roles:
+#   delimiter = DELIM .20 + WS .05 = .25   (our delimiter bucket includes whitespace)
+#   value     = VALUE .70 + PROSE .05 = .75 (question and free-text payloads are VALUE)
+#   key       = alpha_KEY
+# Shares are renormalised over the roles present, so they need not sum to 1.
+quota_variants:
+  paper_alpha_key_002:
+    description: "Base paper default (alpha_KEY = 0.02, its safe cross-model setting)"
+    role_weights: {delimiter: 0.25, key: 0.02, value: 0.75}
+  paper_no_key:
+    description: "Base paper alpha_KEY = 0 (its best setting on indented JSON at long context)"
+    role_weights: {delimiter: 0.25, key: 0.0, value: 0.75}
+  paper_alpha_key_02:
+    description: "Base paper upper end of the alpha_KEY sweep"
+    role_weights: {delimiter: 0.25, key: 0.2, value: 0.75}

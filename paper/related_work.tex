@@ -1,0 +1,451 @@
+% ===================================================================
+% RELATED WORK --- target 3-4 pages, 40-45 references, 2015-2026.
+%
+% CITATION RULE FOR THIS FILE: a \cite key may only be used once the
+% matching entry in references.bib has been checked against an
+% authoritative source. As of this revision all 44 entries carry a
+% "% verified:" note naming that source, and none is unchecked.
+% ===================================================================
+\section{Related Work}
+\label{sec:related}
+
+% -------------------------------------------------------------------
+\subsection{The KV cache as a memory bottleneck}
+\label{sec:related:bottleneck}
+
+Self-attention~\cite{vaswani2017attention} requires every previously seen
+token to remain addressable, which is what makes the cache of
+(\ref{eq:cache}) unavoidable rather than merely convenient. Because the
+cache grows linearly in sequence length and is never reclaimed during a
+request, it overtakes the model weights as the dominant memory consumer
+well before the context window is exhausted. For the 3.8\,B-parameter model
+used here, weights occupy roughly $7.6$\,GB in fp16 while a single
+$1{,}861$-token prompt already costs $732$\,MB of cache; at a batch size of
+ten the cache is comparable to the weights, and at a hundred it dwarfs
+them.
+
+The problem is well enough established to have attracted two recent
+surveys~\cite{li2025kvsurvey,javidnia2025survey}, and it is as much a
+systems problem as a modelling one: PagedAttention~\cite{kwon2023pagedattention}
+attacks the fragmentation and over-allocation that naive cache management
+causes, without changing what the cache contains. Our concern is the
+complementary question of what should be in it.
+
+Three broadly independent families of response exist, and they attack
+different factors of (\ref{eq:cache}). \emph{Architectural} methods reduce
+the number of distinct key/value heads $H_{kv}$: multi-query
+attention~\cite{shazeer2019mqa} collapses them to one, and grouped-query
+attention~\cite{ainslie2023gqa} interpolates between the two extremes.
+Both are effective and both change the model, so they must be chosen before
+or during training and cannot be applied to an already-deployed checkpoint.
+The same is true of the sparse-attention family, sparse
+Transformers~\cite{child2019sparsetransformer},
+Longformer~\cite{beltagy2020longformer} and Big
+Bird~\cite{zaheer2021bigbird}, which attacks the quadratic attention
+cost by restricting which positions may attend to which, and so also
+changes the architecture rather than the deployed cache. Rotary position
+embeddings~\cite{su2024roformer}, used by every model in this study,
+likewise fix the positional structure the cache must respect.
+\emph{Eviction} methods reduce the number of cached tokens $T$ by
+discarding entries judged unimportant. \emph{Quantization} methods reduce
+the bytes per scalar $b$ by storing survivors at lower precision. Only the
+latter two are retraining-free, and this paper lives at their intersection:
+it changes which tokens are kept and then asks whether the resulting
+selection still holds up when those tokens are stored at four or two bits.
+
+% -------------------------------------------------------------------
+\subsection{Attention-score eviction}
+\label{sec:related:eviction}
+
+The dominant family of retraining-free eviction methods rests on a single
+empirical observation: attention is sparse and concentrated, so most cached
+tokens contribute little to any future query. Scissorhands~\cite{liu2023scissorhands}
+formulated this as the \emph{persistence of importance} hypothesis, a
+token that has been influential in the past tends to remain influential, 
+and showed that a cache pruned on this basis retains model quality at
+substantial compression. The hypothesis is what licenses using accumulated
+past attention as a predictor of future need, and every method below
+inherits it.
+
+H2O~\cite{zhang2023h2o} is the reference implementation: it scores each
+cached position $j$ by accumulated attention mass, $S_j = \sum_i A_{ij}$,
+and retains the top-$k$ \emph{heavy hitters}. It carries a structural flaw
+that matters for what follows. A token present for $T-j$ queries has had
+$T-j$ opportunities to accumulate mass, so unnormalised accumulated
+attention is partly a measure of age. We return to this in
+Section~\ref{sec:method:arch}, because any claim that a particular
+\emph{role} attracts disproportionate attention must control for the
+positional distribution of that role, and the uncontrolled ratio can
+overstate the effect several-fold.
+
+StreamingLLM~\cite{xiao2024streamingllm} isolated a special case: the first
+few positions absorb very large attention mass regardless of content,
+\emph{attention sinks}, and discarding them destabilises decoding. Its
+remedy is positional, retaining a handful of initial tokens plus a recent
+window. We adopt the first four positions as a protected set for every arm,
+so that no policy is credited with rediscovering a known effect.
+TOVA~\cite{oren2024tova} reframed the decoder as a bounded multi-state
+recurrent network, which casts eviction as a choice of what the recurrent
+state should contain.
+
+SnapKV~\cite{li2024snapkv} introduced the two refinements that make it, in
+our experiments, the strongest role-blind baseline. First, it computes
+importance using only an \emph{observation window} of the last $W$ query
+positions rather than the whole history, which removes much of H2O's age
+bias because every candidate is scored against the same recent queries.
+Second, and more consequentially for structured data, it \emph{max-pools}
+the resulting scores over a kernel of width $k$ before ranking. The
+rationale is that answers are spans, not isolated tokens: if a span of ten
+tokens carries the answer and only its third token happens to score highly,
+an unpooled top-$k$ may retain that one token and discard the other nine,
+leaving the model with a fragment it cannot read. Pooling propagates a high
+score to a token's neighbours and so tends to retain contiguous regions.
+This is a genuinely structure-sensitive mechanism, and it is the reason
+SnapKV is a demanding comparison for a role-aware method: it already keeps
+spans intact. What it does not do is distinguish a span of payload from a
+span of punctuation.
+
+VATP~\cite{guo2024vatp} was the first of this family to use information
+other than attention alone, scoring tokens by $S_j \cdot \lVert v_j
+\rVert_1$ on the argument that a token attended to strongly but carrying a
+small value vector contributes little to the attention output. The
+correction is in the right direction for our setting: delimiter tokens do
+carry measurably smaller value vectors than value tokens on five of the six
+formats we measure, by $6$ to $15\%$ (Table~\ref{tab:bias}), the exception
+being html\_table at parity. But it remains a reweighting of a
+global ranking rather than a reservation of capacity, and that distinction
+turns out to matter a great deal.
+
+A separate line allocates budget rather than scoring tokens.
+PyramidKV~\cite{cai2024pyramidkv} observes that attention becomes more
+concentrated in deeper layers and therefore gives shallow layers a larger
+share of the budget; Ada-KV~\cite{feng2024adakv} performs the analogous
+redistribution across heads within a layer. These are the closest
+methodological relatives of our quota mechanism, and the contrast is
+instructive: they allocate along \emph{architectural} axes, layer and head,
+which are properties of the model. We allocate along a \emph{semantic}
+axis, the structural role of the token, which is a property of the input.
+The two are orthogonal and could in principle be combined.
+Keyformer~\cite{adnan2024keyformer} additionally addresses the
+distributional shift that discarding tokens induces in the softmax itself,
+and PagedEviction~\cite{chittyvenkata2025pagedeviction} aligns the unit of
+eviction with the page granularity that production serving stacks actually
+allocate in.
+
+Every method in this subsection ultimately reduces a cached token to one
+scalar and ranks on it. None conditions on what the token \emph{is}.
+
+% -------------------------------------------------------------------
+\subsection{KV-cache quantization}
+\label{sec:related:quant}
+
+Quantization is orthogonal to eviction: it reduces the cost of each
+retained entry rather than the number of entries. KIVI~\cite{liu2024kivi}
+established the now-standard asymmetric scheme, keys quantized \emph{per
+channel} and values \emph{per token} with a small full-precision residual
+window, on the finding that key channels carry persistent outliers a
+per-token scale cannot absorb. We adopt it unchanged, with a 32-token fp16
+residual window, and claim no novelty in the quantizer. This line is
+distinct from weight quantization such as GPTQ~\cite{frantar2023gptq},
+which calibrates offline against a fixed tensor; the cache is produced at
+inference time and must be quantized online.
+KVQuant~\cite{hooper2024kvquant} extends the analysis with pre-rotary key
+quantization and non-uniform codebooks, and GEAR~\cite{kang2024gear} adds a
+low-rank plus sparse correction for the residual error.
+
+ZipCache~\cite{he2024zipcache} is the most directly relevant work here, and
+we are indebted to it twice over. It assigns precision by salience, keeping
+important tokens at higher bit-width, and in doing so it had to solve
+exactly the measurement problem described above: accumulated attention is
+confounded with token age. Its solution is to normalise each token's
+accumulated attention by the number of queries that could have attended to
+it. We reuse that normalisation, under the name \emph{exposure
+normalisation}, purely as a measurement control in
+Section~\ref{sec:results:bias}, and we claim no novelty for it; the
+contribution is ZipCache's. Su et al.~\cite{su2025outlier} pursue the same
+salience-driven idea from the opposite direction, tracing the outlier tokens
+that make a group expensive to quantize.
+
+These methods choose \emph{precision} by salience. They do not choose
+\emph{survival} by role, and none is evaluated on top of a role-aware
+eviction policy.
+
+% -------------------------------------------------------------------
+\subsection{Combining eviction with quantization}
+\label{sec:related:both}
+
+Two works combine both axes and therefore pre-empt any naive claim that
+doing so is itself novel. Q-Hitter~\cite{zhang2024qhitter} observes that
+the tokens worth retaining under eviction are not necessarily the tokens
+that survive quantization gracefully, and selects for both properties
+jointly: a token is kept if it is both a heavy hitter and
+quantization-friendly. MiniKV~\cite{sharma2024minikv} pairs 2-bit storage
+with selective retention and reports the multiplicative memory saving that
+the composition affords.
+
+We take from these works the premise that the two axes compose, and the
+methodological warning that composition must be \emph{measured} rather than
+assumed, since the eviction decision and the storage error can interact.
+What neither does is make the eviction rule itself role-conditional. In
+both, the selection criterion remains a function of attention statistics
+and quantization sensitivity; the identity of the token as structure or
+payload plays no part. That specific intersection, a role-conditional
+eviction rule evaluated under low-bit storage, is the gap this paper
+occupies.
+
+% -------------------------------------------------------------------
+\subsection{Structure- and token-type-aware compression}
+\label{sec:related:structure}
+
+The closest prior art conditions compression on what a token is rather than
+on how much attention it has drawn.
+
+FastGen~\cite{ge2024fastgen} profiles attention heads at inference time and
+assigns each a policy from a small set, one of which retains special and
+punctuation tokens while discarding ordinary ones. It is retraining-free
+and it is genuinely token-type aware, so the distinction from this work
+must be drawn carefully. FastGen's unit of adaptation is the
+\emph{attention head}: it discovers that certain heads concentrate on
+special tokens and tailors those heads' caches accordingly. The token-type
+distinction it uses is lexical and fixed, and the budget is not partitioned
+between types: a head either applies a special-token policy or it does
+not. Our unit of adaptation is the \emph{token}, its role is
+\emph{predicted} from hidden states rather than read off a character class,
+and the budget is explicitly divided between roles. FastGen is also not
+evaluated under low-bit KV storage.
+
+SepLLM~\cite{chen2025sepllm} exploits separators directly, observing that
+punctuation tokens accumulate disproportionate attention and arguing that
+this is because they act as summaries of the segments they terminate. Its
+design therefore \emph{retains} separators and compresses the intervening
+content into them. Our starting hypothesis is the opposite: that separators
+are over-retained relative to their payload and that their share should be
+\emph{capped}. These are not contradictory, a separator may well
+aggregate information about its segment while still being a poor use of a
+scarce slot when the task is to recover a specific value, but they are
+different design commitments, and the comparison is an obvious direction
+for future work. SepLLM is a plug-and-play framework evaluated in
+training-free, training-from-scratch and post-training settings, so the
+training-free column of Table~\ref{tab:related} is satisfied by its first
+setting; it reports over $50\%$ KV-cache reduction on a Llama-3-8B
+backbone.
+
+It is worth recording that SepLLM's stated motivation is the same
+observation this paper sets out to test. It identifies that ``certain
+seemingly meaningless separator tokens (i.e., punctuations) contribute
+disproportionately to attention scores compared to semantically meaningful
+tokens'', which is precisely the per-token bias claim. Two independent prior
+works therefore report the effect, on Llama-family models, and we do not
+reproduce it on Phi-3-mini (Section~\ref{sec:results:bias}). We read this as
+evidence that the bias is real but model-dependent, rather than as evidence
+against either prior report.
+
+Mandal~\cite{mandal2026adaptive} is the direct antecedent of this work and
+deserves to be described precisely, since the boundary of our contribution
+is drawn against it.
+
+Framing eviction as filtering, it diagnoses attention-score ranking on
+schema-dense input as a non-stationary filter that preferentially retains
+noise. Two measurements support the diagnosis: an attention-sink role
+accumulates roughly $30\times$ the mean per-token attention mass of any
+content role, and structural \textsc{key} tokens are over-retained relative
+to answer-carrying \textsc{value} tokens at $1.94$, $1.79$ and
+$1.65\times$ at budgets of $5$, $10$ and $20\%$ on JSON. It is important
+for our purposes that these ratios are measured \emph{under H2O}; the
+figure commonly quoted as ``roughly $1.8\times$'' is the $10\%$ cell of
+that series. Exact-match accuracy collapses from $88\%$ to $0\%$ at a
+$5\%$ budget.
+
+A counterfactual experiment then \emph{bans} each role from retention in
+turn, a hard exclusion, not a reweighting, and finds the ordering
+\textsc{delim} $\approx$ \textsc{value} $\gg$ \textsc{key}, from which it
+concludes that evicting every \textsc{key} token is the best deployable
+policy while delimiters and values are both required scaffold.
+
+The correction is a retraining-free role-conditional allocator layered over
+SnapKV's windowed score. It scores by windowed mass, smooths with SnapKV's
+max-pool, and keeps the top $\lceil \alpha_r B n_{kv} \rceil$ tokens
+within each role bucket of each (layer, head), redistributing slack from
+saturated buckets. The role policy is
+\begin{equation}
+\label{eq:mandal}
+\begin{split}
+\alpha = \{ &\mathrm{VALUE}{:}0.70,\; \mathrm{DELIM}{:}0.20,\; 
+ \mathrm{PROSE}{:}0.05, \\
+ &\mathrm{WS}{:}0.05,\; \mathrm{KEY}{:}\alpha_{\mathrm{KEY}} \},
+\end{split}
+\end{equation}
+renormalised per bucket, with a \textsc{header} role additionally used
+on table data. Only
+$\alpha_{\mathrm{KEY}} \in [0, 0.2]$ is tuned; the content-role weights
+are read off the counterfactual ordering rather than swept, and the window
+$W = 64$ and pool kernel $k = 7$ are taken as SnapKV defaults.
+
+Its headline effect is super-additive composition rather than a large
+standalone gain. At a $5\%$ budget and $16$k context, SnapKV alone closes
+$21\%$ of the H2O gap and the allocator alone closes $0\%$, yet the
+combination closes $63\%$, rising to $86\%$ and $98\%$ at $10$ and
+$20\%$. At higher budgets it matches or modestly exceeds full-cache
+accuracy, an effect the paper characterises carefully as small and
+seed-sensitive: over four seeds the $30\%$ effect is not distinguishable
+from zero and the $50\%$ effect is borderline. Labels come from a
+$15$\,MB linear role probe. Evaluation is on synthetic JSON and on
+table data, at contexts of $8$, $16$ and $32$k, \emph{in fp16
+throughout}; 4-bit KV quantization is named there as future work.
+
+We take the allocator and the probing idea from that work, and neither is
+ours. What we add is fourfold. \emph{Low-bit storage}: we evaluate the
+policy under INT4 and INT2 KV quantization, which that work explicitly
+leaves to future work. \emph{Density as a controlled variable}: that work
+varies context length across two data types, whereas we hold length and
+content fixed and vary delimiter density across eight serialisations, which
+is what makes the stated mechanism falsifiable rather than merely
+consistent. \emph{Mechanism separation}: its counterfactual bans roles
+outright and its allocator reserves budget, but reweighting is never
+compared against reservation under a fixed score, which is the comparison
+we run. \emph{A second model}: the diagnosis is a claim about a particular
+model's attention distribution and need not transfer, and on that point our
+findings diverge from the antecedent's in a way we report rather than
+smooth over (Section~\ref{sec:results:bias}).
+
+Two further differences are forced rather than chosen, and we record them so
+the comparison is not read as exact. We collapse its six roles onto three,
+\textsc{delim} and \textsc{ws} both map to our \textsc{delimiter}
+bucket, \textsc{value} and \textsc{prose} to our \textsc{value} bucket, 
+so separate floors for whitespace and prose cannot be expressed. And we
+allocate per layer on head-averaged scores rather than per (layer, head),
+because the harness requires equal physical cache lengths across layers.
+Our observation window is $W = 32$ rather than $64$.
+
+Structure has therefore been exploited before, but never as a budget
+allocation under low-bit storage, and never with density as a controlled
+variable.
+
+% -------------------------------------------------------------------
+\subsection{Probing for linguistic and structural information}
+\label{sec:related:probing}
+
+Our role labels come from a linear classifier on frozen hidden states,
+which places the method in the probing tradition. Structural
+probes~\cite{hewitt2019structural} showed that syntax trees are recoverable
+from contextual embeddings by a linear transformation of the representation
+space, and edge probing~\cite{tenney2019what} systematised the evaluation
+of which linguistic properties are decodable from which representations.
+Belinkov's survey~\cite{belinkov2022probing} reviews the methodology and
+its pitfalls.
+
+The methodological argument for keeping the probe linear is the one that
+literature settled. A probe that is itself expressive can learn the task
+from scratch, in which case a high score demonstrates the probe's capacity
+rather than the representation's content; Hewitt and
+Liang~\cite{hewitt2019control} formalised this with control tasks and
+argued for selectivity as the quantity of interest. Our use is more
+practical than scientific, we need labels cheaply, not a claim about
+what the model knows, but the same constraint applies for a different
+reason: a $38.5$\,KB linear map adds negligible latency to a prefill pass
+that is already happening, whereas a deeper classifier would have to
+justify its own cost against the memory it saves.
+
+We read hidden states from the first transformer layer. The justification
+is that structural and syntactic information resolves early in the
+stack~\cite{tenney2019bert}, so the signal needed to separate a brace from
+a payload is available long before the layers that perform semantic
+integration. Reading early is also what makes the probe cheap: the labels
+are ready before the remaining layers have run.
+
+% -------------------------------------------------------------------
+\subsection{Long-context and structured-data evaluation}
+\label{sec:related:bench}
+
+Finally, we situate our evaluation protocol against the public benchmarks,
+in order to be explicit about what they offer and why we did not use them.
+
+Needle-in-a-haystack retrieval has become the standard probe of whether a
+long-context model can actually use its window.
+InfiniteBench~\cite{zhang2024infinitebench} includes a key-value retrieval
+task that is the closest public analogue of ours, requiring a specific
+value to be recovered from a long serialised structure.
+RULER~\cite{hsieh2024ruler} generates synthetic long-context tasks with
+controllable difficulty, and makes the case that effective context length
+is usually far shorter than advertised.
+LongBench~\cite{bai2024longbench} offers a broad multi-task suite, and
+Liu et al.~\cite{liu2024lost} document the positional sensitivity, 
+information in the middle of a context is used less reliably than
+information at either end, which is why our generator controls the
+depth at which the answer is planted.
+
+None of these supplies ground-truth structural role labels for every token,
+and none permits delimiter density to be varied while records, answer and
+prompt length are held fixed. Both are requirements of the central
+hypothesis rather than conveniences, which is why Section~\ref{sec:method:data}
+uses a controlled generator instead. We did not run InfiniteBench, RULER or
+LongBench, and we make no claim about our method's behaviour on them;
+validating on InfiniteBench's key-value retrieval task is identified in
+Section~\ref{sec:conclusion:future} as the most direct way to remove this
+limitation.
+
+% -------------------------------------------------------------------
+\subsection{Positioning}
+\label{sec:related:table}
+
+Table~\ref{tab:related} summarises the most directly comparable works.
+The three right-hand columns are the axes this paper occupies jointly:
+whether the method conditions on what a token \emph{is}, whether it is
+evaluated under low-bit KV storage, and whether it requires any retraining
+of the base model.
+
+\begin{table*}[t]
+\centering
+\caption{Representative prior work on KV-cache compression. ``Structure
+aware'' means the method conditions on token type or role rather than on
+attention statistics alone; ``KV quant.'' means the method is evaluated
+with a low-bit cache; ``Retrain-free'' means it applies to an existing
+checkpoint without gradient updates to the base model. The evaluation-domain column is
+a one-phrase characterisation of the setting each paper reports, not a
+complete account of its experiments; consult the cited work for specifics.}
+\label{tab:related}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l Y Y c c c@{}}
+\toprule
+\textbf{Work} & \textbf{Year} & \textbf{Approach} & \textbf{Evaluation domain} &
+\textbf{Structure} & \textbf{KV} & \textbf{Retrain-} \\
+ & & & & \textbf{aware} & \textbf{quant.} & \textbf{free} \\
+\midrule
+MQA~\cite{shazeer2019mqa} & 2019 & single shared key/value head & machine translation, LM & \no & \no & \no \\
+GQA~\cite{ainslie2023gqa} & 2023 & key/value heads shared in groups & summarisation, QA & \no & \no & \no \\
+Scissorhands~\cite{liu2023scissorhands} & 2023 & persistence-of-importance pruning & language modelling, few-shot & \no & \no & \yes \\
+H2O~\cite{zhang2023h2o} & 2023 & accumulated attention, heavy hitters & language modelling, few-shot & \no & \no & \yes \\
+StreamingLLM~\cite{xiao2024streamingllm}& 2024 & attention sinks + recent window & streaming language modelling & \no & \no & \yes \\
+TOVA~\cite{oren2024tova} & 2024 & decoder as bounded multi-state RNN & language modelling, long-range & \no & \no & \yes \\
+SnapKV~\cite{li2024snapkv} & 2024 & windowed score, max-pooled & long-context QA, retrieval & \no & \no & \yes \\
+VATP~\cite{guo2024vatp} & 2024 & attention $\times\ \lVert v\rVert_1$ & long-context benchmarks & \no & \no & \yes \\
+PyramidKV~\cite{cai2024pyramidkv} & 2024 & budget allocated across layers & LongBench-style suites & \no & \no & \yes \\
+Ada-KV~\cite{feng2024adakv} & 2024 & budget allocated across heads & LongBench-style suites & \no & \no & \yes \\
+Keyformer~\cite{adnan2024keyformer} & 2024 & key-token selection, softmax repair & summarisation, QA & \no & \no & \yes \\
+FastGen~\cite{ge2024fastgen} & 2024 & per-head adaptive policies, incl.\ special/punctuation & generative tasks, GPU memory & partial & \no & \yes \\
+SepLLM~\cite{chen2025sepllm} & 2025 & segment compressed into its separator & long-context, streaming & \yes & \no & \yes \\
+KIVI~\cite{liu2024kivi} & 2024 & 2-bit asymmetric, per-channel keys & language modelling, throughput & \no & \yes & \yes \\
+KVQuant~\cite{hooper2024kvquant} & 2024 & non-uniform, pre-rotary key quant. & long-context language modelling & \no & \yes & \yes \\
+GEAR~\cite{kang2024gear} & 2024 & quantization + low-rank residual & reasoning, generative QA & \no & \yes & \yes \\
+ZipCache~\cite{he2024zipcache} & 2024 & saliency-aware mixed precision, $nnz$ norm. & language modelling, long-context & \no & \yes & \yes \\
+Q-Hitter~\cite{zhang2024qhitter} & 2024 & eviction + quantization jointly & language modelling, few-shot & \no & \yes & \yes \\
+MiniKV~\cite{sharma2024minikv} & 2024 & 2-bit cache + selective retention & long-context benchmarks & \no & \yes & \yes \\
+Mandal~\cite{mandal2026adaptive} & 2026 & role-conditional allocation over SnapKV & synthetic JSON + tables, 8 to 32k ctx & \yes & \no & \yes \\
+\midrule
+\textbf{This work} & 2026 & \textbf{role quotas vs.\ multipliers, under INT4/INT2} &
+8 serialisation formats, density controlled & \yes & \yes & \yes \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Reading the last three columns together is the clearest statement of what
+is new. A good deal of work is structure-aware, and a good deal is
+evaluated under low-bit storage; the intersection is essentially empty, and
+no prior entry treats the density of that structure as a variable to be
+controlled rather than a property of whatever corpus was to hand. We do not
+overstate the claim: the allocator we use is Mandal's
+\cite{mandal2026adaptive}, the quantizer is KIVI's \cite{liu2024kivi}, and
+the normalisation used for measurement is ZipCache's
+\cite{he2024zipcache}. What is ours is the joint evaluation, the controlled
+density axis, the separation of allocation from reweighting, and the
+replication: including the respects in which it fails to replicate.

@@ -1,0 +1,297 @@
+{
+  "config": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "n_samples": 2,
+    "seq_len": 256,
+    "n_pairs": 12,
+    "max_depth": 3,
+    "skip_first": 4,
+    "seed": 1234,
+    "out": "results/attention_bias.json"
+  },
+  "model": {
+    "name": "Qwen/Qwen2.5-0.5B-Instruct",
+    "n_layers": 24,
+    "n_heads": 14,
+    "hidden_size": 896
+  },
+  "token_role_counts": {
+    "delimiter": 136,
+    "key": 223,
+    "value": 153
+  },
+  "summary": {
+    "all": {
+      "per_role": {
+        "delimiter": {
+          "mean_raw_attention": 2.35773550529106,
+          "mean_normed_attention": 0.015521809531777514,
+          "mean_value_l1": 28.752270815419216,
+          "n_token_layer_pairs": 3264
+        },
+        "key": {
+          "mean_raw_attention": 0.5550191748124423,
+          "mean_normed_attention": 0.006182899317176531,
+          "mean_value_l1": 36.50701520546313,
+          "n_token_layer_pairs": 5352
+        },
+        "value": {
+          "mean_raw_attention": 0.44169080309358816,
+          "mean_normed_attention": 0.007718141075053246,
+          "mean_value_l1": 36.34304030840173,
+          "n_token_layer_pairs": 3672
+        }
+      },
+      "ratios_vs_value": {
+        "delimiter": {
+          "raw": 5.337977356054409,
+          "normed": 2.0110813446967772,
+          "value_l1": 0.7911355398841606
+        },
+        "key": {
+          "raw": 1.2565785181061184,
+          "normed": 0.8010865902880476,
+          "value_l1": 1.0045118651513447
+        },
+        "value": {
+          "raw": 1.0,
+          "normed": 1.0,
+          "value_l1": 1.0
+        }
+      }
+    },
+    "skip4": {
+      "per_role": {
+        "delimiter": {
+          "mean_raw_attention": 0.8293004586146429,
+          "mean_normed_attention": 0.00984021721360011,
+          "mean_value_l1": 28.937679581764417,
+          "n_token_layer_pairs": 3120
+        },
+        "key": {
+          "mean_raw_attention": 0.5471703409249606,
+          "mean_normed_attention": 0.0061879770136347,
+          "mean_value_l1": 36.43748910682414,
+          "n_token_layer_pairs": 5304
+        },
+        "value": {
+          "mean_raw_attention": 0.44169080309358816,
+          "mean_normed_attention": 0.007718141075053246,
+          "mean_value_l1": 36.34304030840173,
+          "n_token_layer_pairs": 3672
+        }
+      },
+      "ratios_vs_value": {
+        "delimiter": {
+          "raw": 1.877558809932761,
+          "normed": 1.2749465341344806,
+          "value_l1": 0.7962371704789554
+        },
+        "key": {
+          "raw": 1.238808544557861,
+          "normed": 0.8017444814057134,
+          "value_l1": 1.00259881390277
+        },
+        "value": {
+          "raw": 1.0,
+          "normed": 1.0,
+          "value_l1": 1.0
+        }
+      }
+    }
+  },
+  "per_layer": [
+    {
+      "layer": 0,
+      "delimiter": 0.015594077110290528,
+      "key": 0.010053170212793134,
+      "value": 0.012813808871250526,
+      "delim_over_value": 1.2169743802935833,
+      "key_over_value": 0.7845575280390478
+    },
+    {
+      "layer": 1,
+      "delimiter": 0.013000767964583177,
+      "key": 0.010986400136041425,
+      "value": 0.013099510685291166,
+      "delim_over_value": 0.9924621061747855,
+      "key_over_value": 0.8386878258267727
+    },
+    {
+      "layer": 2,
+      "delimiter": 0.022294265490311844,
+      "key": 0.009638224791617415,
+      "value": 0.013185931187050016,
+      "delim_over_value": 1.6907615529047488,
+      "key_over_value": 0.7309476027816052
+    },
+    {
+      "layer": 3,
+      "delimiter": 0.00927808926655696,
+      "key": 0.005230635000030379,
+      "value": 0.007204367054833306,
+      "delim_over_value": 1.2878423872548836,
+      "key_over_value": 0.7260367163720818
+    },
+    {
+      "layer": 4,
+      "delimiter": 0.008817089520967923,
+      "key": 0.008399564216579248,
+      "value": 0.0112357201919057,
+      "delim_over_value": 0.7847373706689335,
+      "key_over_value": 0.7475768418147649
+    },
+    {
+      "layer": 5,
+      "delimiter": 0.006799653172492981,
+      "key": 0.005749837036046507,
+      "value": 0.005956164567299138,
+      "delim_over_value": 1.1416160678005458,
+      "key_over_value": 0.9653589942115733
+    },
+    {
+      "layer": 6,
+      "delimiter": 0.010344040852326613,
+      "key": 0.0071462692178752086,
+      "value": 0.007814851851245157,
+      "delim_over_value": 1.3236387649087007,
+      "key_over_value": 0.9144471774902013
+    },
+    {
+      "layer": 7,
+      "delimiter": 0.00769871725485875,
+      "key": 0.007249574046329136,
+      "value": 0.0087960453984005,
+      "delim_over_value": 0.8752475579831259,
+      "key_over_value": 0.8241856104616536
+    },
+    {
+      "layer": 8,
+      "delimiter": 0.01488589965380155,
+      "key": 0.010900424886073462,
+      "value": 0.01316098294226952,
+      "delim_over_value": 1.131062909138197,
+      "key_over_value": 0.8282379009142428
+    },
+    {
+      "layer": 9,
+      "delimiter": 0.005834050361926739,
+      "key": 0.004837311366025139,
+      "value": 0.0054883773809944105,
+      "delim_over_value": 1.0629827282156932,
+      "key_over_value": 0.8813736793639894
+    },
+    {
+      "layer": 10,
+      "delimiter": 0.00998597420178927,
+      "key": 0.00728142746972822,
+      "value": 0.008842721873638677,
+      "delim_over_value": 1.1292873783081179,
+      "key_over_value": 0.8234373503745627
+    },
+    {
+      "layer": 11,
+      "delimiter": 0.004817597453410809,
+      "key": 0.0029216826771179477,
+      "value": 0.0029191146878635183,
+      "delim_over_value": 1.6503625134841065,
+      "key_over_value": 1.0008797150948217
+    },
+    {
+      "layer": 12,
+      "delimiter": 0.011877159430430486,
+      "key": 0.008534438200126407,
+      "value": 0.009606932113373202,
+      "delim_over_value": 1.2363113728988513,
+      "key_over_value": 0.8883624969355364
+    },
+    {
+      "layer": 13,
+      "delimiter": 0.009925699692506057,
+      "key": 0.006476041148690616,
+      "value": 0.00879671974898943,
+      "delim_over_value": 1.1283410152570026,
+      "key_over_value": 0.7361881853101648
+    },
+    {
+      "layer": 14,
+      "delimiter": 0.00979187167607821,
+      "key": 0.00846411955302657,
+      "value": 0.010911710122052361,
+      "delim_over_value": 0.8973727826850001,
+      "key_over_value": 0.7756913864418689
+    },
+    {
+      "layer": 15,
+      "delimiter": 0.009505439721621,
+      "key": 0.007135432769809913,
+      "value": 0.009430268231560202,
+      "delim_over_value": 1.0079712992478012,
+      "key_over_value": 0.7566521539578077
+    },
+    {
+      "layer": 16,
+      "delimiter": 0.004246241083511939,
+      "key": 0.002892608825977032,
+      "value": 0.0031563612370709188,
+      "delim_over_value": 1.3452962967738196,
+      "key_over_value": 0.916437824670966
+    },
+    {
+      "layer": 17,
+      "delimiter": 0.006418072031094478,
+      "key": 0.002569620291032403,
+      "value": 0.003622607857573266,
+      "delim_over_value": 1.7716717578683367,
+      "key_over_value": 0.7093288570167667
+    },
+    {
+      "layer": 18,
+      "delimiter": 0.00568040471810561,
+      "key": 0.0038877234739415787,
+      "value": 0.005306900131936167,
+      "delim_over_value": 1.0703809336681778,
+      "key_over_value": 0.7325789778002066
+    },
+    {
+      "layer": 19,
+      "delimiter": 0.00991756457548875,
+      "key": 0.00690049297129946,
+      "value": 0.01019159446354785,
+      "delim_over_value": 0.9731121671845149,
+      "key_over_value": 0.6770768789888931
+    },
+    {
+      "layer": 20,
+      "delimiter": 0.008416118988623987,
+      "key": 0.0024010371838220105,
+      "value": 0.0022252608163684023,
+      "delim_over_value": 3.7820820493118585,
+      "key_over_value": 1.078991355152909
+    },
+    {
+      "layer": 21,
+      "delimiter": 0.004693456108753498,
+      "key": 0.0020150221311129057,
+      "value": 0.002709341107630262,
+      "delim_over_value": 1.732323809480989,
+      "key_over_value": 0.7437314280723236
+    },
+    {
+      "layer": 22,
+      "delimiter": 0.012857320675483118,
+      "key": 0.002349697626554049,
+      "value": 0.0027707106147716247,
+      "delim_over_value": 4.640441555655888,
+      "key_over_value": 0.8480487330676079
+    },
+    {
+      "layer": 23,
+      "delimiter": 0.013485642121388362,
+      "key": 0.004490693095582643,
+      "value": 0.00598938266436259,
+      "delim_over_value": 2.251591337055361,
+      "key_over_value": 0.749775619164009
+    }
+  ]
+}

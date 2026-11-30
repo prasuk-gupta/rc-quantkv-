@@ -1,0 +1,18 @@
+# RC-QuantKV requirements
+# Python >=3.10. Verified importable on 3.14 with torch 2.11.0+cpu; if `pip install`
+# fails to find a wheel for a pinned package on your interpreter, fall back to a
+# 3.11/3.12 venv rather than building from source.
+
+torch>=2.2
+# DynamicCache gained the `layers` / `update` signature used by
+# src/cache/role_conditional_cache.py in 4.44; the class was restructured again
+# around 4.47+, so pin an upper bound and bump deliberately after testing.
+transformers>=4.44,<4.47
+accelerate>=0.30
+datasets>=2.19
+scikit-learn>=1.4
+numpy>=1.26
+pydantic>=2.6
+pyyaml>=6.0
+tqdm>=4.66
+pytest>=8.0

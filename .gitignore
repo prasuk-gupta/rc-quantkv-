@@ -1,0 +1,51 @@
+# ---- environments and caches ----
+.venv/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# ---- build and scratch ----
+build/
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# ---- large regenerable artefacts ----
+# Cached hidden-state features for probe training (110 MB).
+# Regenerate with scripts/run_probe_training.sh
+results/feats_*.pt
+
+# Rendered walkthrough video (87 MB) and its audio bed.
+# Regenerate from video/src with Remotion; see video/README.md
+video/out/
+video/public/music/
+video/public/narration/
+
+# ---- packaging ----
+*.zip
+
+# ---- internal working documents, not part of the artefact ----
+*.docx
+*.pdf
+!paper/main.pdf
+RESEARCH_PAPER_PROMPT.md
+
+# ---- submission-prep tooling, not part of the research artefact ----
+# These generate internal Word deliverables for coursework submission.
+scripts/plag_*.py
+scripts/docx_*.py
+scripts/docx_*.js
+scripts/make_reference_doc.js
+scripts/make_simple_guide.js
+scripts/make_week3_report.js
+scripts/make_week4_report.js
+scripts/make_cheatsheet.js
+scripts/make_final_report.js

@@ -1,0 +1,421 @@
+% ===================================================================
+% RESULTS AND DISCUSSION
+%
+% Every number below is generated into sections/tab_*.tex by
+%     node scripts/make_paper_tables.js
+% from figures/week4/numbers_phi3.json. Prose figures quoted inline
+% are read off those tables; if the pipeline is re-run and a number
+% moves, the tables move with it and the prose must be re-checked
+% against them.
+% ===================================================================
+\section{Results and Discussion}
+\label{sec:results}
+
+\subsection{RQ1: Which policy preserves the answer}
+\label{sec:results:main}
+
+\input{tab_main}
+
+Table~\ref{tab:main} gives the fraction of questions answered correctly at
+each budget, at full precision with oracle role labels, on an identical set
+of $50$ json and xml prompts. The $30\%$ column is the
+clearest cross-section. Of the role-blind baselines, H2O and VATP answer
+nothing at all; SnapKV, whose max-pooling keeps answer spans contiguous,
+manages $0.240$. Making the policy role-aware through score multipliers
+raises this to $0.320$. Reserving budget by role instead raises it to
+$0.760$, against $0.840 \pm 0.103$ for an uncompressed cache: that is,
+a role-conditional policy holding under a third of the cache recovers most
+of what the full cache achieves, while the strongest role-blind baseline at
+the same budget recovers less than a third of it.
+
+The pattern across budgets is also informative. At $5\%$ every arm scores
+zero: at severe compression no allocation of too few slots suffices, and
+role-awareness does not rescue the regime. This is \emph{not} a replication
+of the antecedent work, which recovers substantially at the same nominal
+budget: its allocator combined with SnapKV closes $63\%$ of the H2O gap
+at a $5\%$ budget~\cite{mandal2026adaptive}. The regimes are not
+comparable: that figure is measured at a $16$k context, where a $5\%$
+budget is some $800$ tokens, whereas $5\%$ of our $1{,}800$-token prompt is
+about $90$. The divergence is consistent with the absolute number of
+retained slots mattering more than the fraction. The separation between arms opens at $20\%$ and is
+widest at $30\%$. At $50\%$ quotas reach
+$0.860$, numerically above the full cache's $0.840$, and the paired
+difference is $+0.020 \pm 0.088$. We therefore state only that the two are
+statistically indistinguishable at this budget; the data do not
+support a claim that compression improves on the full cache. The same
+caution applies at $30\%$, where the paired difference against the full
+cache is $-0.080 \pm 0.123$ and likewise covers zero: an interval wide
+enough that the absence of a detected difference reflects limited power at
+$n = 50$ as much as genuine equivalence. It is worth noting that the
+antecedent work reaches the same conclusion on this specific point, finding
+its own high-budget advantage borderline at $B = 0.50$ and not
+distinguishable from zero at $B = 0.30$.
+
+Finally, granting \textsc{key} tokens a $2\%$ share rather than none
+changes little: $0.780$ against $0.760$ at a $30\%$ budget, a paired
+difference of $-0.020 \pm 0.039$. Complete suppression of the key role is
+not load-bearing; what matters is that keys do not compete with values for
+slots.
+
+\begin{figure*}[tbp]
+\centering
+\caption{Answer accuracy against budget, one panel per storage precision,
+on the same $50$ \texttt{json}+\texttt{xml} prompts with oracle role labels.
+The dashed line is the full cache at that precision; bars are $95\%$
+confidence intervals. The panels show the two strongest role-blind
+baselines against the two role mechanisms; H2O, the exposure-normalised
+arm and the $\alpha_{\mathrm{KEY}}{=}0.02$ variant are omitted here and
+reported in Tables~\ref{tab:main} and~\ref{tab:paired}.}
+\label{fig:acc}
+\includegraphics[width=\textwidth]{accuracy_vs_budget.png}
+\end{figure*}
+
+\subsection{RQ2: Comparative analysis against the baselines}
+\label{sec:results:paired}
+
+\input{tab_paired}
+
+Table~\ref{tab:paired} reports the comparison the headline means cannot
+make rigorously. Because every arm is evaluated on the same prompts, the
+difference between two arms can be taken \emph{per prompt} and then
+averaged, so that variation in needle depth, field naming and document
+shape cancels instead of inflating the error bars. The intervals are $95\%$
+confidence intervals on the mean paired difference, and $\star$ marks an
+interval that excludes zero.
+
+Against the role-blind baselines the advantage of budget reservation is
+unambiguous. Quotas beat SnapKV by $+0.380 \pm 0.136$ at a $20\%$ budget
+and $+0.520 \pm 0.151$ at $30\%$, and beat VATP and H2O by $+0.760 \pm
+0.120$ at $30\%$. These intervals are wide, $n = 50$ on a binary outcome
+permits no better, but they are far from zero.
+
+The last two rows carry the paper's actual contribution, and they should be
+read together. \emph{Quotas beat multipliers} by $+0.300 \pm 0.128$ at
+$20\%$ and $+0.440 \pm 0.160$ at $30\%$, under an identical scoring
+function, identical protected sets and an identical retained token count.
+The only difference between those two arms is whether the role label
+reorders one global ranking or partitions the budget beforehand.
+\emph{Multipliers beat SnapKV} by only $+0.080 \pm 0.076$ at $20\%$ and
+$+0.080 \pm 0.094$ at $30\%$: the latter interval includes zero, so at
+that budget the comparison is inconclusive, and the former is significant
+but small. A larger advantage does appear at $50\%$ ($+0.240 \pm 0.143$),
+so we do not claim that reweighting is worthless; we claim that it is a
+weak effect of inconsistent significance, while reservation is a strong and
+consistent one.
+
+This is the separation the paper is built to make, and it has a
+straightforward reading. Under (\ref{eq:mult}) a down-weighted delimiter
+with a high raw score can still outrank an ordinary value token, because
+reweighting changes the ordering but leaves structure and content competing
+for the same slots. Under (\ref{eq:slots}) they do not compete at all. The
+practical implication for anyone implementing a role-aware policy is that
+the tempting one-line change, multiply the scores, captures only a
+small part of the available benefit, and the apportionment machinery of
+Algorithm~\ref{alg:quota} is what earns the rest.
+
+\subsection{The mechanism: what each policy retains}
+\label{sec:results:mechanism}
+
+\input{tab_retention}
+
+\begin{figure*}[tbp]
+\centering
+\caption{Retention by role at a 30\% budget. SnapKV keeps $33.5\%$ of
+delimiters against $23.8\%$ of values; quotas invert this to $18.8\%$ and
+$60.0\%$, retaining no key tokens.}
+\label{fig:roles}
+\includegraphics[width=\textwidth]{role_retention.png}
+\end{figure*}
+
+Table~\ref{tab:retention} and Fig.~\ref{fig:roles} show directly what the
+accuracy figures only imply. At a $30\%$ budget SnapKV retains $33.5\%$ of
+delimiter tokens but just $23.8\%$ of the value tokens that carry the
+answer: it keeps the punctuation in preference to the data, at a ratio of
+$1.425$. H2O and VATP behave similarly ($1.329$ and $1.194$). Quotas invert
+the ordering, retaining $18.8\%$ of delimiters and $60.0\%$ of values for a
+ratio of $0.321$: a factor of $4.4$ swing in what the same number of
+slots is spent on. This inversion is the single clearest piece of evidence
+for the budget-share account developed in
+Section~\ref{sec:results:bias}, and it is produced by construction rather
+than discovered.
+
+The key-over-value column is the direct replication axis, and it must be
+read against the right baseline. The antecedent work measures \textsc{key}
+over-retention \emph{under H2O}, reporting $1.94$, $1.79$ and $1.65\times$
+at budgets of $5$, $10$ and $20\%$~\cite{mandal2026adaptive}. Under H2O we
+measure $0.842$, $0.823$ and $0.806$ at budgets of $10$, $20$ and $30\%$:
+not a weaker version of the reported effect but the \emph{opposite sign}: 
+on this model H2O under-retains key tokens relative to values. VATP behaves
+the same way ($0.827$ at $30\%$). Only SnapKV over-retains keys at all, and
+mildly: $1.118$ at $20\%$ and $1.147$ at $30\%$, against the $1.65\times$
+reported for H2O at $20\%$.
+
+So the replication fails on its own terms. Under the policy the
+antecedent work measures, we do not reproduce the direction of the effect,
+let alone its magnitude. What does hold on this model is the weaker
+statement that \emph{delimiters} are over-retained relative to values, 
+$1.329$ for H2O, $1.425$ for SnapKV, $1.194$ for VATP, stable across budgets,
+and it is that ratio, not the key ratio, which the budget-share account
+of Section~\ref{sec:results:bias} predicts and which our quota
+configuration acts on. The practical consequence is worth stating: the
+$\alpha_{\mathrm{KEY}} = 0$ setting we inherit is justified on this model by
+its effect, not by the diagnosis that originally motivated it.
+
+Note also that score multipliers achieve the intended effect on \emph{key}
+retention, $0.023$, nearly total suppression, yet still retain
+$43.6\%$ of delimiters, more than any other arm, and only $31.0\%$ of
+values. Suppressing one role under a global ranking frees slots that the
+remaining roles then contest on raw score, and delimiters win that contest.
+Reweighting controls which role is penalised; it does not control where the
+freed capacity goes.
+
+\subsection{RQ3: Does the benefit track schema density?}
+\label{sec:results:density}
+
+\input{tab_density}
+
+The central hypothesis is not merely that role-conditional eviction works,
+but that it works \emph{because} schema tokens consume budget
+disproportionately. That mechanism makes a falsifiable prediction: the
+advantage should grow with the fraction of the prompt that is structure,
+and should vanish where there is little structure to misallocate.
+
+Table~\ref{tab:density} tests this across eight serialisations at a $20\%$
+budget, measured on needle retention so that the eviction rule is isolated
+from the model's reading ability. Over the eight formats ($n = 8$) the
+correlation between delimiter density and the retention advantage over
+SnapKV is $r = 0.72$, with Spearman $\rho = 0.76$. The extremes behave as
+predicted: xml ($0.365$ density) gains $+0.330$ and json
+($0.401$) gains $+0.303$, while csv, at $0.119$ the least
+structured format, essentially rows of commas, gains $-0.022$, that is,
+nothing.
+
+We want to be clear about why the csv result is reported as
+support rather than as a weakness. A method that improved uniformly across
+all eight formats would be evidence that something other than the stated
+mechanism was responsible, because the stated mechanism cannot operate
+where there is no structural budget to reclaim. The hypothesis predicted
+where the method would stop working, and it stopped working there. With
+$n = 8$ the correlation itself is a weak statistic and we do not attach a
+confidence interval to it; the falsification at the low-density end is the
+stronger evidence.
+
+Two formats sit off the trend and are worth naming rather than hiding.
+logfmt ($0.121$ density) gains $+0.098$ despite being nearly as
+unstructured as csv, and markdown\_table ($0.193$) gains
+only $+0.035$. Delimiter \emph{fraction} is evidently a coarse proxy for
+how much budget structure actually wastes; the distribution of structure
+within the document, which pooling interacts with, is not captured by a
+single scalar.
+
+\subsection{RQ4: Does the gain survive low-bit storage?}
+\label{sec:results:quant}
+
+\input{tab_precision}
+\input{tab_quantcost}
+
+Because eviction is decided from fp16 prefill attention, the
+retained token set is identical across the rows of
+Table~\ref{tab:precision} at a given arm and budget; only the storage of
+those survivors differs. The comparison therefore isolates quantization
+error cleanly, and all cells are restricted to the $50$ prompts measured at
+every precision, for the reason set out in Section~\ref{sec:method:eval}.
+
+Table~\ref{tab:quantcost} gives the paired cost in answer accuracy. The
+results indicate a budget-dependent effect of quantization. On the full
+cache, INT4 costs
+$+0.040 \pm 0.055$: indistinguishable from zero, and nominally positive.
+For quotas at a $20\%$ budget INT4 costs $-0.020 \pm 0.068$, again covering
+zero, while delivering $13.08\times$ compression. At a $30\%$ budget,
+however, INT4 costs $-0.080 \pm 0.076$, an interval that \emph{excludes}
+zero: accuracy falls from $0.760$ to $0.680$ at $9.45\times$ compression.
+Measured by answer NLL the same cell costs only $-0.004 \pm 0.027$,
+indistinguishable from zero, which tells us the degradation is concentrated
+in a few prompts near the decision boundary rather than spread as a
+uniform loss of confidence.
+
+In summary, role-conditional eviction composes
+with INT4 storage at no measurable accuracy cost at a $20\%$ budget
+($13.08\times$ total compression), and at a small but detectable cost of
+$0.080 \pm 0.076$ at a $30\%$ budget ($9.45\times$). INT2 is a different
+matter. It costs $-0.220 \pm 0.140$ at $20\%$ and $-0.400 \pm 0.148$ at
+$30\%$, both decisively non-zero, and it degrades the full cache as well
+($-0.160 \pm 0.103$). Two bits is not a free axis on this task, and the
+reason is visible in the metric split: the INT2 answer-NLL penalties
+($+0.264 \pm 0.090$ at $30\%$) are large and significant too, so the
+information loss is genuine rather than a boundary artefact.
+
+\begin{figure*}[tbp]
+\centering
+\caption{Answer quality against the cache memory actually used, including
+quantization scales, zero points and the residual window. Marker shape is
+the method and colour is the storage precision; the memory axis is
+logarithmic. Points in grey are dominated, meaning some other configuration
+is both smaller and better, and the dark line joins the Pareto frontier.
+Of the $37$ configurations plotted, seven are on the frontier: six are
+RC-Quota-Oracle under INT4 or INT2, and the seventh is the uncompressed
+cache at INT4. No \texttt{fp16} configuration and no role-blind baseline
+reaches it at any budget. Labels give budget and precision.}
+\label{fig:pareto}
+\includegraphics[width=\textwidth]{quality_vs_memory.png}
+\end{figure*}
+
+Fig.~\ref{fig:pareto} also settles a design idea of our own in the
+negative. The role-exact mixed-precision variant keeps key and value
+entries at full precision and quantizes only delimiters, which ought to buy
+back accuracy lost to INT2. It does: at a $20\%$ budget INT2 accuracy rises
+from $0.200$ to $0.240$. But compression falls from $18.28\times$ to
+$10.38\times$, because the delimiter entries that are safe to quantize are
+a minority of the cache once the delimiter quota has already been cut. The
+variant is thus Pareto dominated by plain INT4, which attains
+$0.400$ accuracy at $13.08\times$: better on both axes simultaneously.
+We report this as a negative result on our own proposal; it was predicted
+by the arithmetic of (\ref{eq:compose}) and confirmed by measurement, and
+it illustrates why mixed precision must be allocated by salience, as
+ZipCache does~\cite{he2024zipcache}, rather than by a role whose population
+share has already been reduced.
+
+\subsection{RQ5: Cost of the learned probe}
+\label{sec:results:probe}
+
+\input{tab_probequality}
+\input{tab_probe}
+\input{tab_probe_vs_snapkv}
+
+Everything above uses ground-truth roles from the generator. A deployable
+system must predict them, and this is where the pipeline is weakest.
+
+As a classifier the probe is strong. Table~\ref{tab:probequality} shows
+macro-F1 between $0.913$ and $0.985$ across formats and token-level
+accuracy above $0.99$ everywhere, from $9{,}219$ parameters. It also beats
+a lexical lookup baseline where that baseline should fail: on
+html\_table, whose structure is spelled with letters rather than
+punctuation, the probe is $+0.2256$ ahead, confirming that the generator
+hardening described in Section~\ref{sec:method:data} succeeded in making
+the task genuinely contextual. On csv the probe is marginally
+\emph{behind} a lookup table ($-0.0031$), which is the expected result when
+structure is a single unambiguous character.
+
+Classifier quality does not transfer to end-to-end quality.
+Table~\ref{tab:probe} shows that substituting the probe for the oracle
+costs $-0.320 \pm 0.142$ in answer accuracy at a $20\%$ budget: quotas fall
+from $0.420$ to $0.100$ on the same $50$ prompts. The arithmetic of spans
+explains the asymmetry. An answer occupies roughly ten tokens, and losing
+any one of them can destroy the match. At a per-token value recall of
+$0.93$, the probability that a ten-token span survives intact is
+approximately $0.93^{10} \approx 0.48$ even if errors were independent, and
+they are not: misclassifications cluster within a span, because the
+tokens of one value share a context. A probe that is $99\%$ accurate
+per token can still lose half the answers.
+
+Table~\ref{tab:probesnap} therefore states the deployable
+comparison, and it is the most important negative result in the paper. Set
+against SnapKV, probe-labelled quotas retain significantly more of the
+answer ($+0.179 \pm 0.036$ at a $20\%$ budget, $+0.130 \pm 0.024$ at
+$10\%$), but on end-to-end accuracy the difference is $+0.060 \pm 0.103$ at
+$20\%$ and $+0.020 \pm 0.039$ at $10\%$: both intervals include zero.
+With predicted labels we cannot demonstrate an end-to-end
+improvement over SnapKV: the retention gain is established, the accuracy
+gain is not.
+
+The binding constraint is therefore label quality, not allocation policy.
+That is an encouraging diagnosis in one respect: the allocator is already
+shown to be effective given labels, so the remaining work is a
+classification problem rather than a search over policies. The probe's
+decision margin already trades \textsc{value} precision for recall at
+inference time without retraining, on the Qwen pilot, raising the margin
+to $1.0$ lifts value recall from $0.893$ to $0.981$ at a cost in precision,
+and tuning that trade-off against the span-survival arithmetic above is
+the obvious next step.
+
+\subsection{The premise does not replicate}
+\label{sec:results:bias}
+
+\input{tab_bias}
+
+The literature motivates role-aware eviction with a \emph{per-token}
+claim: delimiter and key tokens attract disproportionate attention, so a
+score-ranking policy over-retains them. If that is the mechanism, then
+measuring attention by role should show a large ratio, and the ratio should
+be at least as large on the dense formats where the method helps most.
+
+It does not. Table~\ref{tab:bias} reports exposure-normalised
+attention paid to delimiters relative to values on Phi-3-mini, after
+excluding the four sink positions. Two things are wrong with the premise as
+applied to this model.
+
+First, the bias is weak. The ratios run from $1.46\times$ on
+csv down to $0.80\times$ on html\_table, where delimiters
+attract \emph{less} attention than values. On the Qwen2.5-0.5B pilot the
+normalised ratio is $1.43\times$. By contrast the unnormalised ratio on
+that pilot is $1.86\times$, and if the attention sinks are not excluded it
+rises to $5.02\times$. Nearly all of the apparent effect in the
+unnormalised figure is positional rather than role-driven, which is exactly
+the confound that exposure normalisation~\cite{he2024zipcache} exists to
+remove, and it is why we report normalised and unnormalised figures in
+matched columns. A $1.8\times$ per-token bias of the kind the antecedent
+work reports is not present here.
+
+Second, and more damaging to the premise, the bias falls as density
+rises while the measured benefit broadly rises. Ordered by density, the
+ratio goes $1.46, 1.27, 1.16, 1.06, 1.13, 0.80$: monotonically decreasing
+but for the json/xml inversion. Over the six formats
+measured both ways, the bias ratio and the retention gain of
+Table~\ref{tab:density} are negatively rank-correlated at
+$\rho = -0.66$. If per-token bias were the mechanism these two series would
+move together; instead the method helps most where the bias is weakest.
+
+The gain is not monotone in density either, and html\_table is the
+format that makes this plain: at $0.502$ density it is the densest format
+measured and has the \emph{lowest} bias ratio ($0.80\times$), yet its gain
+($+0.186$) is smaller than that of xml, json or
+yaml. A single scalar density is evidently too coarse to predict
+the gain exactly. The claim we defend is the weaker and better-supported
+one: the gain is positive and substantial on the structured formats, falls
+to zero on the least structured, and is not explained by per-token
+attention bias.
+
+\paragraph{The mechanism the evidence does support.}
+What explains the result is not bias per token but \emph{share of
+population}. Consider a policy that is role-blind and approximately
+unbiased: it retains each role roughly in proportion to its presence. If
+delimiters are $40\%$ of the prompt, they take about $40\%$ of a scarce
+budget whether or not any individual delimiter is especially salient. On
+html\_table, where structure is $48\%$ of tokens, nearly half the
+cache is spent on markup by population alone. Capping the delimiter share
+reclaims that budget, and the amount reclaimed grows with density: which
+is precisely the dependence Table~\ref{tab:density} measures.
+
+This account also explains the one thing the bias account gets right. The
+measured retention ratios in Table~\ref{tab:retention} are mildly above one
+for every role-blind arm ($1.19$ to $1.43$), so there \emph{is} a small
+over-retention of structure on top of the population effect; it is simply a
+second-order term rather than the main one. And it is consistent with the
+weaker-than-reported key-over-value ratio of $1.147$: a budget-share
+mechanism predicts that the ratio should depend mainly on role proportions
+and only weakly on the model, whereas a bias mechanism predicts it should
+track the model's attention distribution.
+
+\paragraph{Scope of this claim.}
+Two caveats are necessary. The Phi-3 ratios in Table~\ref{tab:bias} were
+captured from a Colab run whose per-format artefacts did not survive the
+runtime, and are transcribed from the recorded output rather than
+recomputed; the Qwen figures in the same table are reproducible from
+results/bias\_analysis\_qwen05b.json in the repository. More
+importantly, a negative replication on one model is not a refutation of the
+original finding. The antecedent work measures a different model, and its
+diagnosis may well hold there. What our measurement establishes is narrower
+and sufficient for our purposes: on this model the published
+per-token mechanism is not available, and yet the method still works, so
+the method's success cannot be attributed to that mechanism. The
+budget-share account is what remains, and it is the account that predicts
+the density dependence we measure.
+
+\paragraph{A note on prompt length.}
+Exploratory runs at $3{,}000$ prompt tokens produced $0.000$ accuracy for
+every compressed arm, on every policy including the baselines. Phi-3-mini
+declares a sliding window of $2{,}047$ positions. We do not claim to have
+established the causal link between the two, and we did not diagnose it
+further; we record that all reported results use $1{,}800$-token prompts,
+well inside the declared window, and that the harness now refuses any
+configuration whose prompt would exceed it.

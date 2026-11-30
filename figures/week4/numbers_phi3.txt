@@ -1,0 +1,195 @@
+file        : results/ablation_Phi-3-mini-4k-instruct.jsonl
+rows        : 3630  (oracle 3430, probe 200)
+model       : microsoft/Phi-3-mini-4k-instruct
+prompts     : 140 over 8 formats, 1800 tokens
+
+============================================================================================
+1. FULL CACHE -- the ceiling every compressed arm is measured against
+============================================================================================
+restricted to the 50 prompts measured at EVERY precision (fp alone covers more, and mixing them compares format mixes)
+
+quant          answers correct       answer loss    memory saved     n
+fp               0.840 ± 0.103     0.094 ± 0.035           1.00x    50
+int4             0.880 ± 0.091     0.091 ± 0.033           3.19x    50
+int4+delim       0.860 ± 0.097     0.090 ± 0.034           1.74x    50
+int2             0.680 ± 0.131     0.196 ± 0.055           5.18x    50
+int2+delim       0.680 ± 0.131     0.170 ± 0.053           1.99x    50
+
+============================================================================================
+2. ANSWERS CORRECT by arm and budget (full precision, oracle roles, json+xml, same 50 prompts everywhere)
+============================================================================================
+arm                                       5%           10%           20%           30%           50%   n per cell
+-----------------------------------------------------------------------------------------------------------------
+h2o                                    0.000         0.000         0.000         0.000         0.180   50
+h2o+en                                     -         0.033         0.067             -             -   30
+rc:suppress_key                        0.000         0.000         0.000         0.060         0.400   50
+rc_quota:paper_alpha_key_002           0.000         0.060         0.400         0.780         0.820   50
+rc_quota:paper_no_key                  0.000         0.060         0.420         0.760         0.860   50
+rc_quota:paper_no_key+en                   -         0.133         0.333             -             -   30
+rc_snapkv:suppress_key                 0.000         0.000         0.120         0.320         0.680   50
+snapkv                                 0.000         0.000         0.040         0.240         0.440   50
+vatp                                   0.000         0.000         0.000         0.000         0.260   50
+vatp+en                                    -         0.033         0.067             -             -   30
+
+============================================================================================
+3. NEEDLE RETENTION by arm and budget (fraction of answer tokens kept, json+xml)
+============================================================================================
+arm                                       5%           10%           20%           30%           50%   n per cell
+-----------------------------------------------------------------------------------------------------------------
+h2o                                    0.051         0.135         0.272         0.387         0.595
+h2o+en                                     -         0.135         0.277             -             -
+rc:suppress_key                        0.079         0.185         0.340         0.473         0.719
+rc_quota:paper_alpha_key_002           0.186         0.419         0.702         0.871         0.993
+rc_quota:paper_no_key                  0.189         0.425         0.710         0.876         0.994
+rc_quota:paper_no_key+en                   -         0.315         0.633             -             -
+rc_snapkv:suppress_key                 0.040         0.251         0.475         0.643         0.854
+snapkv                                 0.027         0.203         0.394         0.543         0.749
+vatp                                   0.060         0.152         0.289         0.401         0.601
+vatp+en                                    -         0.148         0.293             -             -
+
+============================================================================================
+4. PAIRED COMPARISONS (same prompts, so difficulty cancels; * = CI excludes 0)
+============================================================================================
+restricted to json+xml, so every budget column rests on the same 50 prompts
+
+quotas vs SnapKV
+     5%   contains 0.000 ± 0.000       needle 0.162 ± 0.030*      answer -1.511 ± 0.286*
+    10%   contains 0.060 ± 0.066       needle 0.222 ± 0.020*      answer -1.145 ± 0.257*
+    20%   contains 0.380 ± 0.136*      needle 0.316 ± 0.023*      answer -1.388 ± 0.226*
+    30%   contains 0.520 ± 0.151*      needle 0.333 ± 0.034*      answer -0.929 ± 0.217*
+    50%   contains 0.420 ± 0.149*      needle 0.245 ± 0.035*      answer -0.302 ± 0.100*
+
+quotas vs VATP
+     5%   contains 0.000 ± 0.000       needle 0.129 ± 0.045*      answer -0.601 ± 0.359*
+    10%   contains 0.060 ± 0.066       needle 0.273 ± 0.071*      answer -1.427 ± 0.330*
+    20%   contains 0.420 ± 0.138*      needle 0.421 ± 0.074*      answer -1.927 ± 0.253*
+    30%   contains 0.760 ± 0.120*      needle 0.475 ± 0.066*      answer -1.673 ± 0.236*
+    50%   contains 0.600 ± 0.137*      needle 0.393 ± 0.052*      answer -0.954 ± 0.235*
+
+quotas vs H2O
+     5%   contains 0.000 ± 0.000       needle 0.138 ± 0.044*      answer -0.630 ± 0.354*
+    10%   contains 0.060 ± 0.066       needle 0.290 ± 0.070*      answer -1.567 ± 0.326*
+    20%   contains 0.420 ± 0.138*      needle 0.438 ± 0.075*      answer -2.030 ± 0.252*
+    30%   contains 0.760 ± 0.120*      needle 0.489 ± 0.066*      answer -1.739 ± 0.239*
+    50%   contains 0.680 ± 0.131*      needle 0.399 ± 0.053*      answer -1.069 ± 0.226*
+
+quotas vs multipliers
+     5%   contains 0.000 ± 0.000       needle 0.149 ± 0.027*      answer -1.242 ± 0.236*
+    10%   contains 0.060 ± 0.066       needle 0.174 ± 0.014*      answer -0.886 ± 0.248*
+    20%   contains 0.300 ± 0.128*      needle 0.235 ± 0.019*      answer -1.011 ± 0.227*
+    30%   contains 0.440 ± 0.160*      needle 0.233 ± 0.028*      answer -0.533 ± 0.159*
+    50%   contains 0.180 ± 0.134*      needle 0.139 ± 0.027*      answer -0.077 ± 0.047*
+
+multipliers vs SnapKV
+     5%   contains 0.000 ± 0.000       needle 0.013 ± 0.004*      answer -0.268 ± 0.138*
+    10%   contains 0.000 ± 0.000       needle 0.047 ± 0.010*      answer -0.259 ± 0.122*
+    20%   contains 0.080 ± 0.076*      needle 0.081 ± 0.010*      answer -0.376 ± 0.148*
+    30%   contains 0.080 ± 0.094       needle 0.100 ± 0.013*      answer -0.397 ± 0.130*
+    50%   contains 0.240 ± 0.143*      needle 0.105 ± 0.015*      answer -0.225 ± 0.085*
+
+alpha_key=0 vs 0.02
+     5%   contains 0.000 ± 0.000       needle 0.003 ± 0.001*      answer 0.051 ± 0.054 
+    10%   contains 0.000 ± 0.000       needle 0.006 ± 0.001*      answer 0.084 ± 0.062*
+    20%   contains 0.020 ± 0.088       needle 0.008 ± 0.002*      answer 0.023 ± 0.064 
+    30%   contains -0.020 ± 0.039       needle 0.005 ± 0.002*      answer 0.050 ± 0.041*
+    50%   contains 0.040 ± 0.055       needle 0.001 ± 0.001*      answer 0.005 ± 0.008 
+
+============================================================================================
+5. PRECISION: what each storage format costs, and what it buys
+============================================================================================
+each row restricted to the prompts that cell's arm/budget was measured on at EVERY precision
+
+arm                         budget  quant                  correct      memory     n
+full                          100%  fp               0.840 ± 0.103       1.00x    50
+full                          100%  int4             0.880 ± 0.091       3.19x    50
+full                          100%  int4+delim       0.860 ± 0.097       1.74x    50
+full                          100%  int2             0.680 ± 0.131       5.18x    50
+full                          100%  int2+delim       0.680 ± 0.131       1.99x    50
+
+rc_quota:paper_no_key          10%  fp               0.060 ± 0.066       9.98x    50
+rc_quota:paper_no_key          10%  int4             0.060 ± 0.066      19.71x    50
+rc_quota:paper_no_key          10%  int2             0.060 ± 0.066      23.77x    50
+
+rc_quota:paper_no_key          20%  fp               0.420 ± 0.138       4.99x    50
+rc_quota:paper_no_key          20%  int4             0.400 ± 0.137      13.08x    50
+rc_quota:paper_no_key          20%  int4+delim       0.420 ± 0.138       8.91x    50
+rc_quota:paper_no_key          20%  int2             0.200 ± 0.112      18.28x    50
+rc_quota:paper_no_key          20%  int2+delim       0.240 ± 0.120      10.38x    50
+
+rc_quota:paper_no_key          30%  fp               0.760 ± 0.120       3.33x    50
+rc_quota:paper_no_key          30%  int4             0.680 ± 0.131       9.45x    50
+rc_quota:paper_no_key          30%  int2             0.360 ± 0.134      14.00x    50
+
+rc_snapkv:suppress_key         10%  fp               0.000 ± 0.000       9.98x    50
+rc_snapkv:suppress_key         10%  int4             0.000 ± 0.000      19.71x    50
+rc_snapkv:suppress_key         10%  int2             0.000 ± 0.000      23.77x    50
+
+rc_snapkv:suppress_key         30%  fp               0.320 ± 0.131       3.33x    50
+rc_snapkv:suppress_key         30%  int4             0.280 ± 0.126       9.45x    50
+rc_snapkv:suppress_key         30%  int2             0.140 ± 0.097      14.00x    50
+
+vatp                           10%  fp               0.000 ± 0.000       9.98x    50
+vatp                           10%  int4             0.000 ± 0.000      19.71x    50
+vatp                           10%  int2             0.000 ± 0.000      23.77x    50
+
+vatp                           30%  fp               0.000 ± 0.000       3.33x    50
+vatp                           30%  int4             0.000 ± 0.000       9.45x    50
+vatp                           30%  int2             0.000 ± 0.000      14.00x    50
+
+
+============================================================================================
+6. QUANTIZATION COST, paired against the same arm at full precision
+============================================================================================
+
+-- answer_nll   (above 0 = quantization hurt; * = CI excludes 0)
+full                          100%         int4 -0.004 ± 0.007     int4+delim -0.004 ± 0.008           int2 0.102 ± 0.043*    int2+delim 0.076 ± 0.038*
+rc_quota:paper_no_key          10%         int4 0.012 ± 0.034           int2 0.311 ± 0.135*
+rc_quota:paper_no_key          20%         int4 -0.022 ± 0.020*    int4+delim 0.016 ± 0.027           int2 0.343 ± 0.133*    int2+delim 0.282 ± 0.120*
+rc_quota:paper_no_key          30%         int4 -0.004 ± 0.027           int2 0.264 ± 0.090*
+rc_snapkv:suppress_key         10%         int4 0.003 ± 0.020           int2 0.295 ± 0.129*
+rc_snapkv:suppress_key         30%         int4 0.002 ± 0.026           int2 0.340 ± 0.116*
+
+-- contains   (below 0 = quantization hurt; * = CI excludes 0)
+full                          100%         int4 0.040 ± 0.055     int4+delim 0.020 ± 0.039           int2 -0.160 ± 0.103*    int2+delim -0.160 ± 0.103*
+rc_quota:paper_no_key          10%         int4 0.000 ± 0.000           int2 0.000 ± 0.000 
+rc_quota:paper_no_key          20%         int4 -0.020 ± 0.068     int4+delim 0.000 ± 0.056           int2 -0.220 ± 0.140*    int2+delim -0.180 ± 0.121*
+rc_quota:paper_no_key          30%         int4 -0.080 ± 0.076*          int2 -0.400 ± 0.148*
+rc_snapkv:suppress_key         10%         int4 0.000 ± 0.000           int2 0.000 ± 0.000 
+rc_snapkv:suppress_key         30%         int4 -0.040 ± 0.055           int2 -0.180 ± 0.108*
+
+============================================================================================
+6b. COMPRESSED ARM vs FULL CACHE, paired, fp, json+xml
+============================================================================================
+  quotas @  5% minus full cache   contains -0.840 ± 0.103*  n=50
+  quotas @ 10% minus full cache   contains -0.780 ± 0.116*  n=50
+  quotas @ 20% minus full cache   contains -0.420 ± 0.149*  n=50
+  quotas @ 30% minus full cache   contains -0.080 ± 0.123   n=50
+  quotas @ 50% minus full cache   contains 0.020 ± 0.088   n=50
+
+============================================================================================
+7. ORACLE LABELS vs THE LEARNED PROBE (same cells, roles predicted)
+============================================================================================
+arm                             budget      oracle       probe        cost
+rc_quota:paper_no_key              10%       0.060       0.020      -0.040
+                                        paired cost  contains -0.040 ± 0.055   needle -0.092 ± 0.021   | probe-quotas vs SnapKV  contains 0.020 ± 0.039   needle 0.130 ± 0.024
+rc_quota:paper_no_key              20%       0.420       0.100      -0.320
+                                        paired cost  contains -0.320 ± 0.142   needle -0.138 ± 0.026   | probe-quotas vs SnapKV  contains 0.060 ± 0.103   needle 0.179 ± 0.036
+rc_snapkv:suppress_key             10%       0.000       0.000      +0.000
+                                        paired cost  contains 0.000 ± 0.000   needle -0.068 ± 0.015   | probe-quotas vs SnapKV  contains 0.000 ± 0.000   needle -0.020 ± 0.014
+rc_snapkv:suppress_key             20%       0.120       0.000      -0.120
+                                        paired cost  contains -0.120 ± 0.091   needle -0.111 ± 0.018   | probe-quotas vs SnapKV  contains -0.040 ± 0.055   needle -0.030 ± 0.020
+
+============================================================================================
+8. BY FORMAT at 20% budget (does the gain track delimiter density?)
+============================================================================================
+format            delim frac    snapkv    quotas      gain
+csv                    0.119     0.335     0.313    -0.022
+html_table             0.480     0.424     0.610    +0.186
+json                   0.401     0.359     0.662    +0.303
+json_compact           0.176     0.359     0.527    +0.168
+logfmt                 0.121     0.416     0.514    +0.098
+markdown_table         0.193     0.377     0.412    +0.035
+xml                    0.365     0.429     0.759    +0.330
+yaml                   0.265     0.386     0.624    +0.238
+
+wrote figures/week4/numbers_phi3.json

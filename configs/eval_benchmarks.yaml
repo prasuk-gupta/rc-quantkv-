@@ -1,0 +1,109 @@
+# Needle-retrieval evaluation (scripts/run_eval_synthetic.py, src/eval/needle.py).
+#
+# One sample = one structured document (src/probe/formats.py) with a single planted
+# answer, plus the question "In the record with id X, what is the value of field F?".
+# Every (arm x budget x quant) cell compresses the SAME prefill cache, so arms differ
+# only in which tokens they keep and how they store them.
+#
+# Keys below are the EvalConfig fields; unknown keys are rejected on load so a typo
+# cannot silently fall back to a default. A profile overrides the top level, and CLI
+# flags override the profile.
+#
+# Memory planning. The eager prefill materialises one layer's attention at a time:
+#     heads x T^2 x 4 bytes        (HF upcasts the attention softmax to float32)
+# Qwen2.5-0.5B (14 heads): T=1024 -> 59 MB   T=2048 -> 235 MB
+# Phi-3-mini   (32 heads): T=2048 -> 537 MB  T=4096 -> 2.1 GB
+# Eager attention is mandatory: SDPA / FlashAttention never materialise these
+# probabilities, and every scoring policy needs them.
+
+model: Qwen/Qwen2.5-0.5B-Instruct
+device: auto          # cuda -> bf16 if supported else fp16 (T4: fp16), mps -> fp16, cpu -> fp32
+dtype: auto
+formats: [json, csv, xml, yaml]
+n_per_format: 6
+target_tokens: 1024   # full prompt length; the document is grown to fit
+seed: 1234
+n_fields: 5
+use_chat_template: true
+
+# Arm grammar: <method>[:<variant>][+en]
+#   method   full | h2o | snapkv | vatp | rc | rc_snapkv
+#   variant  role weights from configs/policy_variants.yaml (required for rc, rc_snapkv)
+#   +en      divide accumulated attention by causal exposure (T - j) before ranking
+arms: [full, h2o, snapkv, vatp, "rc:suppress_delimiter", "rc:suppress_key"]
+budgets: [0.1, 0.2, 0.4]   # fraction of prompt KV kept (raised to sinks + protected window if smaller)
+quants: [fp]               # fp | int8 | int4 | int2  (KIVI: per-channel keys, per-token values)
+role_source: oracle        # oracle = generator labels; probe = RoleClassifier checkpoint
+probe: null
+policy_variants: configs/policy_variants.yaml
+
+sink_tokens: 4
+recent_window: 32          # the question + generation prompt are always protected on top of this
+snapkv_window: 32
+pool_kernel: 7
+group_size: 64
+residual_length: 32
+extra_new_tokens: 8
+limit: null
+out: null
+
+profiles:
+  # Fast local check that the harness works and the model can do the task at all.
+  cpu_sanity:
+    formats: [json]
+    n_per_format: 2
+    target_tokens: 512
+    arms: [full, h2o, "rc:suppress_key"]
+    budgets: [0.2]
+
+  # CPU pilot on this machine (no CUDA, ~3-5 GB free RAM).
+  cpu_pilot:
+    model: Qwen/Qwen2.5-0.5B-Instruct
+    formats: [json, csv, xml, yaml]
+    n_per_format: 6
+    target_tokens: 1024
+    arms: [full, h2o, snapkv, vatp, "vatp+en", "rc:suppress_delimiter", "rc:suppress_key", "rc_snapkv:suppress_key"]
+    budgets: [0.1, 0.2, 0.4]
+    quants: [fp, int4]
+
+  # Colab T4 (15 GB, no bf16 -> fp16). Phi-3-mini fp16 weights are ~7.6 GB, and
+  # eager attention needs n_heads * T^2 * 4 bytes per layer (32 * 3000^2 * 4 = 1.1 GB).
+  # target_tokens stays UNDER Phi-3's 2047-token sliding window. Past the window HF
+  # masks every column of a compressed cache (the model attends to nothing) and even a
+  # full cache cannot see older prompt tokens. Use --disable-sliding-window for longer
+  # prompts, and say so in the write-up.
+  t4_phi3:
+    model: microsoft/Phi-3-mini-4k-instruct
+    formats: [json, json_compact, xml, yaml, csv, markdown_table, html_table, logfmt]
+    n_per_format: 25
+    target_tokens: 1800
+    arms: [full, h2o, snapkv, vatp, "vatp+en", "rc:suppress_key", "rc_snapkv:suppress_key",
+           "rc_quota:paper_no_key", "rc_quota:paper_alpha_key_002"]
+    budgets: [0.05, 0.1, 0.2, 0.3, 0.5]
+    quants: [fp, int4, int2]
+
+  # Kaggle 2 x T4 (2 x 15 GB): Llama-3.1-8B-Instruct fp16 is ~16 GB and must be
+  # sharded, so run with --device-map balanced. This is the model where the base
+  # paper reports the largest role effect, and the gated one (accept the license
+  # on the Hub and log in first).
+  kaggle_llama8b:
+    model: meta-llama/Llama-3.1-8B-Instruct
+    formats: [json, json_compact, xml, csv, markdown_table]
+    n_per_format: 25
+    target_tokens: 3000
+    arms: [full, h2o, snapkv, vatp, "rc:suppress_key", "rc_snapkv:suppress_key",
+           "rc_quota:paper_no_key", "rc_quota:paper_alpha_key_002"]
+    budgets: [0.05, 0.1, 0.2, 0.3, 0.5]
+    quants: [fp, int4]
+
+  # Ungated 7B alternative (also needs 2 x T4 in fp16: ~15.2 GB of weights).
+  # The base paper found NO gain over SnapKV on Qwen2.5-7B, so this profile is
+  # the replication check for that negative result.
+  kaggle_qwen7b:
+    model: Qwen/Qwen2.5-7B-Instruct
+    formats: [json, xml, csv]
+    n_per_format: 25
+    target_tokens: 3000
+    arms: [full, h2o, snapkv, vatp, "rc_snapkv:suppress_key", "rc_quota:paper_no_key"]
+    budgets: [0.05, 0.1, 0.2, 0.3, 0.5]
+    quants: [fp, int4]

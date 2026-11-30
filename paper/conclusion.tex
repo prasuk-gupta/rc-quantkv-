@@ -1,0 +1,157 @@
+% ===================================================================
+% CONCLUSION --- contributions, findings, limitations, future work.
+% ===================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We set out to make KV-cache eviction aware of what a token \emph{is}, on
+the inputs where that distinction matters most, and to establish whether
+such a policy survives being combined with low-bit cache storage. Over
+$3{,}630$ evaluations on Phi-3-mini-4k-instruct, six findings emerge.
+
+\emph{Role-conditional eviction beats role-blind eviction on schema-dense
+prompts.} Reserving cache budget by structural role answers $+0.520 \pm
+0.151$ more questions than SnapKV at a $30\%$ budget and $+0.380 \pm 0.136$
+more at $20\%$, and reaches $0.760$ where the strongest role-blind baseline
+reaches $0.240$ (Table~\ref{tab:main}).
+
+\emph{The operative mechanism is budget reservation, not score
+reweighting.} Under an identical scoring function, identical protected sets
+and an identical retained token count, quotas beat score multipliers by
+$+0.440 \pm 0.160$ at a $30\%$ budget, whereas multipliers beat SnapKV by
+only $+0.080 \pm 0.094$ at the same budget: an interval that includes
+zero. Reweighting changes the ordering; only apportionment changes the
+arena.
+
+\emph{The gain composes with 4-bit storage but not with 2-bit.} At a $20\%$
+budget INT4 costs $-0.020 \pm 0.068$ in accuracy, indistinguishable from
+zero, for $13.08\times$ total compression; at $30\%$ it costs a small but
+detectable $-0.080 \pm 0.076$ for $9.45\times$. INT2 costs $-0.220 \pm
+0.140$ and $-0.400 \pm 0.148$ respectively and is not a viable axis on this
+task.
+
+\emph{The benefit scales with schema density and vanishes without it.}
+Across eight serialisations the retention advantage over SnapKV correlates
+with delimiter density at $r = 0.72$ ($\rho = 0.76$, $n = 8$) and falls to
+$-0.022$ on csv, the least structured format. The hypothesis
+predicted where the method would stop helping, and it stopped there.
+
+\emph{The per-token attention bias that motivates this literature does not
+replicate on our model, yet the method works.} Exposure-normalised
+delimiter-to-value attention ranges from $1.46\times$ to $0.80\times$ and
+is negatively rank-correlated with the measured gain ($\rho = -0.66$ over
+six formats). The key-over-value retention ratio fares worse still: the
+antecedent work reports $1.65$ to $1.94\times$ under H2O, and under H2O we
+measure $0.81$ to $0.84$, the opposite sign. We attribute our gain instead to
+budget share: a role-blind policy spends budget in proportion to how many
+tokens compete, and on an HTML table nearly half of them are markup. What
+does hold on this model is delimiter over-retention ($1.19$ to $1.43\times$),
+which is the ratio the budget-share account predicts.
+
+\emph{Role-exact mixed precision is Pareto dominated.} Quantizing only
+delimiters lifts INT2 accuracy from $0.200$ to $0.240$ at a $20\%$ budget
+but drops compression from $18.28\times$ to $10.38\times$, which plain INT4
+beats on both axes at once. This was our own proposal, and we report it as
+a negative result.
+
+\subsection{Limitations}
+\label{sec:conclusion:limits}
+
+Every headline number in this paper comes from a single model.
+Phi-3-mini-4k-instruct was the largest ungated checkpoint that fits one
+free-tier T4 with eager attention, which every scoring policy requires.
+This is the most serious limitation, and it is sharpened by our own
+findings: the attention-bias diagnosis did not transfer from the antecedent
+work's model to ours, which is direct evidence that these effects are
+model-dependent. Generality is therefore not established.
+
+% Review 1, item 24: the eager-attention constraint was stated in
+% Section III-E, where a reader looking for limitations will not find it.
+% It is restated here, where it belongs, and its consequence for deployment
+% is named rather than left implied.
+The scoring requirement carries a cost this study measures in memory saved
+but not in memory spent. Every policy evaluated here, ours and the
+baselines alike, needs the attention matrix as an explicit tensor, which a
+fused FlashAttention-style kernel never materialises; attention must
+therefore run in eager mode, which raises peak memory substantially. A
+deployed system would need the scores produced by a kernel that computes
+them cheaply alongside the fused attention, and no such kernel is
+implemented or benchmarked here. We therefore present this work as an
+algorithmic study of how role information should control cache allocation,
+not as a deployment-ready system, and we report no latency or throughput
+measurements to support a deployment claim.
+
+The data are synthetic. A controlled generator was necessary to
+obtain ground-truth role labels for every token and to vary delimiter
+density while holding content fixed, and Section~\ref{sec:method:data}
+documents the steps taken to prevent triviality. It remains the case that
+no result here has been demonstrated on a public benchmark or on real API
+traffic.
+
+Probe quality is the binding constraint on anything deployable.
+With predicted rather than oracle labels we can show a significant
+retention advantage over SnapKV but not a significant end-to-end accuracy
+advantage. The deployable result is therefore inconclusive.
+
+Prompt length is capped at $1{,}800$ tokens by the model's
+$2{,}047$-position sliding window, so the long-context regime where cache
+pressure is most acute is precisely the regime we could not test. Finally,
+a binary outcome at $n = 50$ yields wide intervals throughout, and several
+comparisons are reported as inconclusive for want of power rather than for
+want of an effect.
+
+\subsection{Future work}
+\label{sec:conclusion:future}
+
+The most direct next step is replication on
+Llama-3.1-8B-Instruct~\cite{grattafiori2024llama3}, which is the antecedent
+work's family and therefore the right place to retest the weak-bias
+finding: if the per-token bias appears there at the reported magnitude,
+then the two mechanisms are separable by model rather than mutually
+exclusive. This requires either two accelerators or 4-bit weights, and a
+model-specific probe, since (\ref{eq:probe}) is tied to a particular
+hidden-state geometry.
+
+Validating on InfiniteBench key-value
+retrieval~\cite{zhang2024infinitebench} would remove the synthetic-data
+exposure at the cost of losing ground-truth labels, which makes it a test
+of the probe-labelled pipeline specifically: the configuration that most
+needs independent evidence.
+
+Improving the probe is the highest-leverage change available,
+because the allocator is already shown to work given labels. The span
+arithmetic of Section~\ref{sec:results:probe} suggests the target should be
+span-level rather than token-level recall, and the existing decision margin
+already trades precision for recall at inference time with no retraining.
+
+Finally, the method should be tested on prose, where delimiter
+density approaches zero and, by its own logic, it should do nothing at all.
+A policy that quietly helped there would undermine the explanation offered
+in Section~\ref{sec:results:bias}, and confirming that it does not is a
+cheap and informative check.
+
+Two further directions follow from the structure of the problem rather than
+from our results. Role quotas allocate along a semantic axis while
+PyramidKV~\cite{cai2024pyramidkv} and Ada-KV~\cite{feng2024adakv} allocate
+along architectural ones; the axes are orthogonal and composing them is
+straightforward to try. And SepLLM~\cite{chen2025sepllm} argues that
+separators should be retained as segment summaries, which is the opposite
+commitment to ours, making a head-to-head comparison on the same prompts a
+well-posed question with a genuinely uncertain answer.
+
+\section*{Reproducibility}
+
+All $3{,}630$ evaluations are recorded in a single JSONL file, one row per
+(sample $\times$ arm $\times$ budget $\times$ precision $\times$ role
+source), and every number in this paper is derived from it by script:
+scripts/report\_numbers.py computes the statistics and
+scripts/make\_paper\_tables.js emits the \LaTeX{} tables, so no
+reported figure is transcribed by hand. The sole exceptions are the Phi-3
+attention-bias and probe-quality tables, transcribed from a Colab run whose
+artefacts did not survive the runtime and marked as such in
+figures/week4/. The suite contains $552$ tests, including one that
+decodes through an evicted cache and checks the result against a full cache
+with the same positions masked, one that asserts every arm at a given
+budget retains an identical token count, and one that asserts quantization
+does not alter the retained token set.
+The code and the results file are available from the authors on request.

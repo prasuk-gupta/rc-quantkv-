@@ -1,0 +1,180 @@
+% ===================================================================
+% INTRODUCTION  --- target 1.5-2 pages (approx. 1200-1800 words in
+% IEEE two-column). Professor's requirements:
+%   (a) state the problem (the "what"),
+%   (b) state how our approach addresses it,
+%   (c) highlight novelty explicitly,
+%   (d) end with a 2-3 line "Structure of the paper" roadmap.
+% ===================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{The problem}
+\label{sec:intro:problem}
+
+Transformer inference caches a key and a value vector for every token it
+has read. This key-value (KV) cache is what makes autoregressive decoding
+tractable, and it is also the first resource to be exhausted: its size grows
+linearly in the prompt length and is never reclaimed,
+\begin{equation}
+\label{eq:cache}
+\text{bytes} \;=\; 2 \cdot L \cdot H_{kv} \cdot d \cdot T \cdot b,
+\end{equation}
+for $L$ layers, $H_{kv}$ key/value heads, head dimension $d$, $T$ cached
+tokens and $b$ bytes per stored scalar. For Phi-3-mini-4k-instruct
+($L=32$, $H_{kv}=32$, $d=96$) in fp16, the $1{,}861$-token prompts
+used in this study cost a measured $732$\,MB of cache each, before any
+batching: already a tenth of the model's own weights for a single
+request, and the figure that drives everything below.
+
+The standard remedy is \emph{eviction}: retain a budgeted fraction
+$\beta$ of cached tokens and discard the rest. H2O~\cite{zhang2023h2o},
+SnapKV~\cite{li2024snapkv}, VATP~\cite{guo2024vatp} and
+StreamingLLM~\cite{xiao2024streamingllm} all reduce a token to a single
+scalar, essentially the attention mass it has accumulated, possibly
+reweighted, and keep the top-$k$. This is a reasonable inductive bias
+for prose, where attention mass is a plausible proxy for informativeness.
+
+It is a considerably weaker bias for the inputs that increasingly dominate
+production traffic: API responses, database rows, tool outputs and logs,
+serialised as JSON, XML, CSV or tables. In such \emph{schema-dense} prompts
+a large and measurable share of tokens is pure structure. Across the eight
+formats we study, the delimiter token fraction ranges from $0.119$ (CSV) to
+$0.480$ (HTML tables): nearly half of an HTML table is tags and angle
+brackets carrying no payload at all. A role-blind policy spends its budget
+in proportion to how many tokens compete, not to how much each one carries.
+The consequence is directly measurable. At a $30\%$ budget, SnapKV retains
+$33.5\%$ of delimiter tokens but only $23.8\%$ of the value tokens that
+actually answer a question: it preferentially keeps the punctuation and
+discards the data.
+
+A second axis compounds the first. Even the surviving tokens can be stored
+more cheaply, by quantizing the cache to 4 or 2 bits
+\cite{liu2024kivi,hooper2024kvquant}. Eviction and quantization compose
+multiplicatively in memory, a $20\%$ budget at INT4 is roughly $13\times$
+smaller, not $5\times$, but whether they compose in \emph{quality} is not
+established for structure-aware policies, and that is the gap this work
+addresses.
+
+\subsection{How we address it}
+\label{sec:intro:approach}
+
+We make eviction aware of each token's \emph{structural role}, 
+\textsc{delimiter}, \textsc{key} or \textsc{value}, and we do so without
+retraining the language model. A linear probe of $9{,}219$ parameters
+($38.5$\,KB) reads the frozen model's first-layer hidden states during the
+prefill pass that is happening anyway, and emits a role label per token.
+Eviction is then conditioned on those labels.
+
+The central methodological question, and the one the literature leaves
+implicit, is \emph{how} a role label should influence eviction. Two
+mechanisms are available and they are not variants of one another:
+
+\begin{itemize}
+ \item \emph{Score multipliers.} Scale each token's score by a
+ role-dependent weight, $S'_j = w_{\text{role}(j)}\,S_j$, then rank
+ everything on one global list. Structure is pushed down but still
+ competes with content for the same slots.
+ \item \emph{Budget quotas.} Partition the budget across roles
+ \emph{before} ranking, $n_{\text{role}} = q_{\text{role}}\cdot\beta T$,
+ and let each role fill only its own allocation. A value token is
+ never ranked against a brace, because they do not compete for the
+ same slot.
+\end{itemize}
+
+Separating these two is what our experiments are designed to do, and the
+separation turns out to carry the result. Over $3{,}630$ evaluations on
+Phi-3-mini-4k-instruct, quotas answer $0.520 \pm 0.151$ more questions than
+SnapKV at a $30\%$ budget, and $0.440 \pm 0.160$ more than score
+multipliers under an identical scoring function: whereas multipliers
+themselves beat SnapKV by only $0.080 \pm 0.094$ at that budget, an
+interval that includes zero. Reserving capacity works; reweighting scores
+gives a small effect of inconsistent significance.
+
+\subsection{Novelty}
+\label{sec:intro:novelty}
+
+We are explicit about what is and is not ours, because the boundary matters.
+The role-conditional allocator is taken from Mandal~\cite{mandal2026adaptive};
+exposure normalisation is ZipCache's published $nnz$ normalisation
+\cite{he2024zipcache}; and combining eviction with quantization has been
+done by Q-Hitter~\cite{zhang2024qhitter} and
+MiniKV~\cite{sharma2024minikv}. That antecedent reports fp16 runs
+only and names 4-bit KV quantization as future work, which is the opening
+this paper takes up. The
+closest structure-aware prior art is FastGen~\cite{ge2024fastgen}, which
+adaptively profiles attention into head-specific policies including one for
+special and punctuation tokens, and SepLLM~\cite{chen2025sepllm}, which
+compresses each segment into its separator. Neither conditions a
+\emph{budget allocation} on a predicted token role, and neither is
+evaluated under low-bit KV storage; FastGen adapts per attention head
+rather than per token, and uses a fixed lexical notion of ``special''
+rather than a predicted role. Section~\ref{sec:related:structure} draws
+both distinctions in full.
+
+Against that background, this paper contributes:
+
+\begin{enumerate}
+ \item \emph{Role-conditional eviction evaluated under INT4 and INT2
+ KV quantization.} We show that the two techniques compose at 4
+ bits and do not at 2. At a $20\%$ budget, INT4 storage costs
+ $-0.020 \pm 0.068$ in answer accuracy, an interval covering
+ zero, for $13.08\times$ total compression; at a $30\%$ budget
+ it costs a small but detectable $-0.080 \pm 0.076$ for
+ $9.45\times$. INT2 costs $-0.220 \pm 0.140$ and $-0.400 \pm
+ 0.148$ at those budgets and is not viable on this task.
+ \item \emph{Delimiter density as a controlled independent variable.}
+ Across eight serialisation formats spanning delimiter fractions
+ $0.119$ to $0.480$, the retention advantage over SnapKV correlates
+ with density at $r = 0.72$ (Spearman $\rho = 0.76$, $n = 8$
+ formats) and \emph{vanishes} on CSV,
+ the least structured format: the method stops helping precisely
+ where its own premise stops applying.
+ \item \emph{A separation of mechanism.} Quotas versus multipliers under
+ an identical score function, which isolates budget reservation from
+ score reweighting as the operative effect.
+ \item \emph{A deployable label source, and its measured cost.} A
+ $38.5$\,KB linear probe in place of ground-truth roles. With
+ predicted labels the retention advantage over SnapKV remains
+ significant ($+0.179 \pm 0.036$ at a $20\%$ budget) while the
+ end-to-end accuracy advantage does not ($+0.060 \pm 0.103$).
+ \item \emph{A corrected mechanism, and two negative results.} The
+ per-token attention bias that motivates the literature does not
+ replicate on our target model, yet the method works; we give the
+ budget-share explanation that the evidence does support. We also
+ report that our own role-exact mixed-precision variant is Pareto
+ dominated by plain INT4.
+\end{enumerate}
+
+% Review 1, item 22. The five questions below are the reviewer's own
+% wording, reproduced unchanged; only the cross-references to where each is
+% answered have been added.
+\subsection{Research questions}
+\label{sec:intro:rq}
+
+The experiments are organised around five questions.
+
+\begin{enumerate}
+ \item[\textbf{RQ1}] Does role-aware eviction outperform role-blind
+ eviction? (Section~\ref{sec:results:main})
+ \item[\textbf{RQ2}] Is budget reservation superior to score reweighting?
+ (Section~\ref{sec:results:paired})
+ \item[\textbf{RQ3}] Does the advantage increase with schema density?
+ (Section~\ref{sec:results:density})
+ \item[\textbf{RQ4}] Does it survive INT4/INT2 quantization?
+ (Section~\ref{sec:results:quant})
+ \item[\textbf{RQ5}] Does a learned role classifier preserve the oracle
+ advantage? (Section~\ref{sec:results:probe})
+\end{enumerate}
+
+\subsection{Structure of the paper}
+\label{sec:intro:roadmap}
+
+Section~\ref{sec:related} surveys KV-cache eviction, quantization and
+structure-aware compression, and positions this work against them in
+Table~\ref{tab:related}. Section~\ref{sec:method} describes the dataset and
+its rationale, the role probe, the two allocation mechanisms, the
+quantization scheme, and the evaluation protocol.
+Section~\ref{sec:results} reports the experimental findings and a
+comparative analysis against the baselines, and Section~\ref{sec:conclusion}
+concludes with limitations and future work.

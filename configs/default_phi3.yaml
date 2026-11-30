@@ -1,0 +1,36 @@
+# RC-QuantKV -- development config (fast prototyping target)
+model:
+  name: microsoft/Phi-3-mini-4k-instruct
+  dtype: bfloat16
+  attn_implementation: eager   # required: SDPA/flash return no attention probabilities
+
+probe:
+  layer_idx: 1                 # 0 = embeddings; 1 = after the first transformer block
+  n_samples: 200
+  n_pairs: 12
+  max_depth: 3
+  max_length: 1024
+  extract_batch_size: 2
+  train_batch_size: 4096
+  epochs: 20
+  lr: 0.001
+  weight_decay: 0.0001
+  val_frac: 0.15
+  patience: 4
+  checkpoint: checkpoints/probe_Phi-3-mini-4k-instruct.pt
+
+cache:
+  max_budget: 0.2              # fraction of prompt length kept, or an int for absolute
+  recent_window: 32            # protected local sliding window
+  sink_tokens: 4               # always-kept initial attention sinks
+  role_weights:                # w_role in Score_i = S_i * ||v_i||_1 * w_role(i)
+    delimiter: 0.2
+    key: 0.65
+    value: 1.0
+
+quant:
+  enabled: false
+  key_bits: 4                  # per-channel
+  value_bits: 4                # per-token
+  group_size: 64
+  residual_length: 32          # most recent tokens kept in fp16

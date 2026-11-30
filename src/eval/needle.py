@@ -1,0 +1,932 @@
+"""End-to-end needle retrieval through a compressed KV cache.
+
+This is the project's first DOWNSTREAM measurement: until now only attention
+statistics and probe accuracy existed. One sample is a structured document
+(``src.probe.formats``) with a single planted answer, wrapped in a question
+prompt; every (arm, budget, quant) cell compresses the same prefill cache and
+then answers the question through it.
+
+Prompt and roles
+----------------
+The user message is "Read the following <FORMAT> data and answer the
+question." + document + question, rendered with the model's chat template. The
+template is rendered with a sentinel in place of the document and split there,
+so the document text is inserted verbatim (a template may escape or trim
+content, and the document's character roles must survive untouched). Prefix and
+suffix characters -- system prompt, instruction, question, generation prompt --
+get the VALUE role: they are content the answer depends on, never scaffold. The
+assembled string is tokenized ONCE with ``add_special_tokens=False`` (the
+template already contains its special tokens as text) and character roles are
+projected onto tokens by offset majority vote, exactly as for probe training.
+
+Tokens are assigned to prefix / document / suffix by the character their span
+ENDS on. A BPE merge across a boundary (``]`` + ``\\n\\n`` of the suffix is one
+Qwen token) is therefore counted as suffix, which puts it in the protected
+window below -- the conservative direction.
+
+The last-prompt-token rule (why the harness prefills T-1 tokens)
+----------------------------------------------------------------
+The logits that predict the first answer token come from the LAST prompt
+token's forward pass. If the whole prompt is prefilled and then evicted, those
+logits were computed with the full cache, are identical for every arm, and carry
+no signal about the compression. Re-feeding the last prompt token would
+duplicate it in the cache. So each sample prefills ``input_ids[:, :-1]`` (T-1
+tokens) once, records attention on that pass, compresses, and feeds the final
+prompt token as the FIRST DECODE STEP at true position T-1. Its logits -- and
+everything after -- then depend on the compressed cache. With nothing evicted
+this reproduces ``model(input_ids).logits[:, -1]`` exactly (tested), so any gap
+between arms is caused by compression alone.
+
+Every decode step passes ``position_ids=[[pos]]``, ``cache_position=[pos]`` with
+``pos = cache.true_length`` and ``attention_mask=None``; after eviction HF would
+otherwise rotate the query to the physical cache length (see
+``src.cache.role_conditional_cache``).
+
+The protected window
+--------------------
+``recent_window = max(cfg.recent_window, n_cached - suffix_start)``: the question
+and generation prompt are never evicted. This is SnapKV's observation window,
+and it is not a free parameter here: the base paper's probe-arm failure was an
+eviction of the question tokens themselves, after which no policy can retrieve
+anything. When a budget is smaller than sinks + protected window, it is raised
+to that floor and the row records ``budget_clamped=True`` and the real
+``budget_tokens`` / ``kv_bytes`` -- a sweep must not crash on one long question,
+and must not silently report a compression it did not achieve.
+
+Metrics
+-------
+* ``needle_retention_mean/min`` -- fraction of the answer's prompt tokens still in
+  ``cache.kept_positions[l]``, mean / min over layers. It is independent of model
+  capability: a 0.5B model may fail retrieval even with a full cache, but whether
+  the answer survived eviction is directly observable, and a policy that evicts
+  the answer cannot be rescued by a bigger model.
+* ``role_retention`` -- per ORACLE role, fraction of document-span tokens kept
+  (mean over layers). ``key_over_value_retention`` is directly comparable to the
+  base paper's "KEY over-retained 1.8-1.9x" retention-rate figure.
+* ``answer_nll`` / ``answer_token_acc`` -- teacher-forced through a deep copy of the
+  compressed cache: feed the last prompt token, then each gold token but the
+  last; score ``-log softmax(logits)[gold_t]`` and ``argmax == gold_t``. A graded
+  signal that stays informative when greedy answers are all wrong.
+* ``generated`` / ``em`` / ``contains`` / ``f1`` -- greedy decode (same first step) for
+  ``len(gold) + extra_new_tokens`` tokens or until EOS / a newline after content.
+* ``kv_bytes`` (right after compression, before decode), ``full_kv_bytes`` (the
+  T-1 prefill cache), ``compression_ratio``, ``kept_tokens``, timings.
+
+Memory: one sample holds the full prefill cache plus one compressed cache plus
+its teacher-forcing copy. The eager prefill additionally materialises one
+layer's attention at a time, ``heads * T^2 * 4`` bytes (softmax runs in float32).
+"""
+
+from __future__ import annotations
+
+import copy
+import gc
+import inspect
+import math
+import os
+import random
+import time
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from typing import Any, Iterable, Sequence
+
+import torch
+import yaml
+
+from src.cache.role_conditional_cache import (
+    CACHE_METHODS,
+    QUOTA_METHODS,
+    ROLE_METHODS,
+    RoleConditionalCache,
+    resolve_budget,
+)
+from src.models.llama_hook import AttentionRecorder, run_with_recording
+from src.probe.dataset_generator import DELIMITER, KEY, LABEL_NAMES, VALUE, RoleText, align_roles_to_tokens
+from src.probe.formats import FORMATS, DocumentSample, grow_to_token_length
+from src.utils.logger import ResultsWriter, get_logger
+from src.utils.metrics import ThroughputTimer, exact_match, f1_token, kv_cache_bytes, normalize_answer
+
+LOG = get_logger("eval.needle")
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_VARIANTS_PATH = str(PROJECT_ROOT / "configs" / "policy_variants.yaml")
+
+DOC_SENTINEL = "<<RCQKV_DOCUMENT_SENTINEL_5b1e>>"
+FORMAT_DISPLAY_NAMES = {
+    "json": "JSON",
+    "json_compact": "compact JSON",
+    "json_nested": "JSON",
+    "xml": "XML",
+    "yaml": "YAML",
+    "csv": "CSV",
+    "markdown_table": "Markdown table",
+    "html_table": "HTML table",
+    "logfmt": "logfmt",
+}
+# Representative question used only to estimate prompt overhead before the document exists.
+_OVERHEAD_QUESTION = (
+    'In the record with id "rec_0000", what is the value of the field "region_code_abc"? '
+    "Answer with the value only."
+)
+
+ARM_METHODS = tuple(m for m in CACHE_METHODS if m != "fixed")
+EN_METHODS = ("h2o", "snapkv", "vatp", "rc", "rc_snapkv", "rc_quota")
+QUANT_BITS = {"int8": 8, "int4": 4, "int2": 2}
+ROLE_SOURCES = ("oracle", "probe")
+
+
+# --------------------------------------------------------------------------- #
+# Prompt construction
+# --------------------------------------------------------------------------- #
+@dataclass
+class PromptBundle:
+    text: str
+    input_ids: torch.Tensor  # (1, T) long
+    role_ids: torch.Tensor  # (T,) long, oracle role of every prompt token
+    doc_token_span: tuple[int, int]  # [start, end) token indices of the document
+    suffix_start: int  # first token after the document (question + generation prompt)
+    answer_token_positions: torch.Tensor  # (n,) long prompt indices overlapping the answer
+    gold_answer: str
+    gold_answer_ids: torch.Tensor  # (m,) long, no special tokens
+    format: str
+    n_tokens: int
+    delimiter_token_fraction: float  # over document-span tokens
+    question: str = ""
+    needle_depth: float | None = None  # record-level depth from the generator
+    used_chat_template: bool = True
+    sample_id: str = ""
+    target_tokens: int | None = None
+    seed: int | None = None
+
+
+def render_prompt_parts(
+    tokenizer, fmt: str, question: str, use_chat_template: bool = True
+) -> tuple[str, str, bool]:
+    """``(prefix, suffix, used_chat_template)`` surrounding the document text."""
+    if use_chat_template and getattr(tokenizer, "chat_template", None):
+        name = FORMAT_DISPLAY_NAMES.get(fmt, fmt)
+        content = f"Read the following {name} data and answer the question.\n\n{DOC_SENTINEL}\n\nQuestion: {question}"
+        rendered = tokenizer.apply_chat_template(
+            [{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True
+        )
+        if rendered.count(DOC_SENTINEL) != 1:
+            raise ValueError("chat template altered or duplicated the document sentinel")
+        prefix, suffix = rendered.split(DOC_SENTINEL)
+        return prefix, suffix, True
+    # Plain prompt. Prepend BOS as text when the tokenizer would normally add it,
+    # since the prompt is tokenized with add_special_tokens=False.
+    bos = ""
+    if tokenizer.bos_token and tokenizer("a")["input_ids"][:1] == [tokenizer.bos_token_id]:
+        bos = tokenizer.bos_token
+    return f"{bos}Document:\n", f"\n\nQuestion: {question}\nAnswer:", False
+
+
+def build_prompt(tokenizer, sample: DocumentSample, use_chat_template: bool = True) -> PromptBundle:
+    """Assemble prompt text, oracle token roles, document span and answer positions."""
+    if sample.needle is None:
+        raise ValueError("build_prompt needs a DocumentSample generated with needle=True")
+    answer = str(sample.needle["answer"])
+    question = str(sample.needle["question"])
+    doc_text = sample.rt.text
+    if doc_text.count(answer) != 1:
+        raise ValueError(f"needle answer {answer!r} occurs {doc_text.count(answer)} times in the document")
+
+    prefix, suffix, used_chat = render_prompt_parts(tokenizer, sample.format, question, use_chat_template)
+    rt = RoleText()
+    rt.add(prefix, VALUE)
+    rt.parts.append(doc_text)
+    rt.roles.extend(sample.rt.roles)
+    rt.add(suffix, VALUE)
+    rt.validate()
+    text = rt.text
+
+    ids, labels = align_roles_to_tokens(tokenizer, rt, add_special_tokens=False)
+    enc = tokenizer(text, return_offsets_mapping=True, add_special_tokens=False)
+    assert enc["input_ids"] == ids, "re-tokenization for offsets diverged from role alignment"
+    offsets = [tuple(o) for o in enc["offset_mapping"]]
+    T = len(ids)
+
+    doc_start = len(prefix)
+    doc_end = doc_start + len(doc_text)
+    # Running max of span ends, so zero-width special-token spans cannot break monotonicity.
+    ends, run = [], 0
+    for s, e in offsets:
+        run = max(run, e)
+        ends.append(run)
+    doc_first = next((i for i, e in enumerate(ends) if e > doc_start), T)
+    suffix_start = next((i for i, e in enumerate(ends) if e > doc_end), T)
+
+    def covered(char_idx: int) -> bool:
+        return any(s <= char_idx < e for s, e in offsets)
+
+    # The sentinel boundaries must be represented by real tokens on both sides.
+    for c in (_first_non_ws(text, doc_start, doc_end), _last_non_ws(text, doc_start, doc_end),
+              _first_non_ws(text, doc_end, len(text)), _last_non_ws(text, 0, doc_start)):
+        assert c is None or covered(c), f"no token covers boundary character {c} ({text[c]!r})"
+    assert doc_first < suffix_start, "document span is empty after tokenization"
+    assert suffix_start < T, "no suffix tokens: the question / generation prompt is missing"
+
+    ans_start = doc_start + doc_text.index(answer)
+    ans_end = ans_start + len(answer)
+    ans_pos = [i for i, (s, e) in enumerate(offsets) if s < e and s < ans_end and e > ans_start]
+    assert ans_pos, "no token overlaps the needle answer"
+    assert doc_first <= ans_pos[0] and ans_pos[-1] < suffix_start, "answer tokens fall outside the document span"
+
+    role_ids = torch.tensor(labels, dtype=torch.long)
+    doc_roles = role_ids[doc_first:suffix_start]
+    # The prompt ends with the generation prompt, so the answer starts a new line /
+    # turn in chat mode; the plain template ends with "Answer:" and expects " value".
+    gold_text = answer if used_chat else " " + answer
+    gold_ids = tokenizer(gold_text, add_special_tokens=False)["input_ids"]
+    return PromptBundle(
+        text=text,
+        input_ids=torch.tensor([ids], dtype=torch.long),
+        role_ids=role_ids,
+        doc_token_span=(doc_first, suffix_start),
+        suffix_start=suffix_start,
+        answer_token_positions=torch.tensor(ans_pos, dtype=torch.long),
+        gold_answer=answer,
+        gold_answer_ids=torch.tensor(gold_ids, dtype=torch.long),
+        format=sample.format,
+        n_tokens=T,
+        delimiter_token_fraction=float((doc_roles == DELIMITER).float().mean()) if doc_roles.numel() else 0.0,
+        question=question,
+        needle_depth=sample.needle.get("depth"),
+        used_chat_template=used_chat,
+    )
+
+
+def _first_non_ws(text: str, lo: int, hi: int) -> int | None:
+    return next((i for i in range(lo, hi) if not text[i].isspace()), None)
+
+
+def _last_non_ws(text: str, lo: int, hi: int) -> int | None:
+    return next((i for i in range(hi - 1, lo - 1, -1) if not text[i].isspace()), None)
+
+
+def prompt_overhead_tokens(tokenizer, fmt: str, use_chat_template: bool = True) -> int:
+    """Approximate prompt tokens outside the document (typical question length)."""
+    prefix, suffix, _ = render_prompt_parts(tokenizer, fmt, _OVERHEAD_QUESTION, use_chat_template)
+    return len(tokenizer(prefix + suffix, add_special_tokens=False)["input_ids"])
+
+
+def make_samples(
+    tokenizer,
+    formats: Sequence[str],
+    n_per_format: int,
+    target_tokens: int,
+    seed: int,
+    n_fields: int = 5,
+    use_chat_template: bool = True,
+) -> list[PromptBundle]:
+    """Prompts whose FULL length lands near ``target_tokens``, interleaved by format.
+
+    Each sample draws from ``random.Random(f"{seed}:{fmt}:{i}")``, so it is fixed
+    by (seed, format, index) regardless of which other formats or counts run --
+    a resumed or extended sweep regenerates identical documents.
+    """
+    for fmt in formats:
+        if fmt not in FORMATS:
+            raise ValueError(f"unknown format {fmt!r}; choose from {list(FORMATS)}")
+    per_fmt: dict[str, list[PromptBundle]] = {}
+    for fmt in formats:
+        doc_target = max(16, int(target_tokens) - prompt_overhead_tokens(tokenizer, fmt, use_chat_template))
+        bundles = []
+        for i in range(n_per_format):
+            rng = random.Random(f"{seed}:{fmt}:{i}")
+            doc = grow_to_token_length(fmt, rng, tokenizer, doc_target, n_fields=n_fields, needle=True)
+            b = build_prompt(tokenizer, doc, use_chat_template=use_chat_template)
+            b.sample_id = f"{fmt}-t{int(target_tokens)}-s{seed}-{i}"
+            b.target_tokens = int(target_tokens)
+            b.seed = seed
+            bundles.append(b)
+        per_fmt[fmt] = bundles
+    return [per_fmt[fmt][i] for i in range(n_per_format) for fmt in formats]
+
+
+# --------------------------------------------------------------------------- #
+# Arms, quant specs, config
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class Arm:
+    name: str
+    method: str
+    role_weights: dict | None
+    exposure_normalize: bool
+    variant: str | None = None
+
+
+def load_policy_variants(path: str | os.PathLike | None = None, section: str = "variants") -> dict[str, dict]:
+    """``{variant: {"delimiter","key","value"}}`` from policy_variants.yaml.
+
+    ``section="variants"`` holds score multipliers (rc, rc_snapkv);
+    ``section="quota_variants"`` holds budget shares (rc_quota). They are kept in
+    separate namespaces because the same numbers mean different things.
+    """
+    with open(path or DEFAULT_VARIANTS_PATH, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    return {name: dict(v["role_weights"]) for name, v in (raw.get(section) or {}).items()}
+
+
+def load_quota_variants(path: str | os.PathLike | None = None) -> dict[str, dict]:
+    return load_policy_variants(path, section="quota_variants")
+
+
+def parse_arm(spec: str, variants: dict, quota_variants: dict | None = None) -> Arm:
+    """Parse ``<method>[:<variant>][+en]`` (see the module docstring for semantics).
+
+    ``rc_quota`` variants come from ``quota_variants`` (loaded from the default
+    policy file when not given); ``rc`` / ``rc_snapkv`` variants from ``variants``.
+    """
+    name = spec.strip()
+    body = name
+    en = body.endswith("+en")
+    if en:
+        body = body[: -len("+en")]
+    if "+" in body:
+        raise ValueError(f"arm {spec!r}: the only suffix allowed is '+en'")
+    method, sep, variant = body.partition(":")
+    if method not in ARM_METHODS:
+        raise ValueError(f"arm {spec!r}: unknown method {method!r}; expected one of {ARM_METHODS}")
+    weights = None
+    if method in ROLE_METHODS:
+        pool = variants
+        if method in QUOTA_METHODS:
+            pool = quota_variants if quota_variants is not None else load_quota_variants()
+        if not variant:
+            raise ValueError(f"arm {spec!r}: method {method!r} needs ':<variant>' from {sorted(pool)}")
+        if variant not in pool:
+            raise ValueError(f"arm {spec!r}: unknown variant {variant!r}; expected one of {sorted(pool)}")
+        v = pool[variant]
+        weights = dict(v["role_weights"] if "role_weights" in v else v)
+    elif sep:
+        raise ValueError(f"arm {spec!r}: method {method!r} takes no variant")
+    if en and method not in EN_METHODS:
+        raise ValueError(f"arm {spec!r}: '+en' is only valid for {EN_METHODS}")
+    return Arm(name=name, method=method, role_weights=weights, exposure_normalize=en, variant=variant or None)
+
+
+def parse_quant(spec: str, group_size: int = 64, residual_length: int = 32) -> dict | None:
+    """``"fp"`` -> None; ``"int4"`` -> quant kwargs; ``"int4+delim"`` -> mixed precision.
+
+    The ``+<role>`` suffix keeps that role's tokens unquantized while everything
+    else drops to the given bit width (``int4+delim``, ``int2+delim``, and
+    ``+key`` / ``+value`` for completeness). This is the KVSink-style test: the
+    eviction decision and the token budget are unchanged, so any difference is
+    caused by precision alone.
+    """
+    s = spec.strip().lower()
+    if s == "fp":
+        return None
+    base, _, roles = s.partition("+")
+    if base not in QUANT_BITS:
+        raise ValueError(f"unknown quant {spec!r}; expected 'fp' or one of {sorted(QUANT_BITS)}[+role]")
+    b = QUANT_BITS[base]
+    cfg = {"key_bits": b, "value_bits": b, "group_size": int(group_size), "residual_length": int(residual_length)}
+    if roles:
+        names = []
+        for r in roles.split("+"):
+            full = {"delim": "delimiter", "delimiter": "delimiter", "key": "key", "value": "value"}.get(r)
+            if full is None:
+                raise ValueError(f"unknown role {r!r} in quant spec {spec!r}; use delim, key or value")
+            names.append(full)
+        cfg["exact_roles"] = names
+    return cfg
+
+
+@dataclass
+class EvalConfig:
+    model: str = "Qwen/Qwen2.5-0.5B-Instruct"
+    device: str = "auto"
+    dtype: str = "auto"
+    formats: list[str] = field(default_factory=lambda: ["json", "csv", "xml", "yaml"])
+    n_per_format: int = 6
+    target_tokens: int | list[int] = 1024
+    seed: int = 1234
+    n_fields: int = 5
+    use_chat_template: bool = True
+    arms: list[str] = field(default_factory=lambda: ["full", "h2o", "snapkv", "vatp"])
+    budgets: list[float] = field(default_factory=lambda: [0.1, 0.2, 0.4])
+    quants: list[str] = field(default_factory=lambda: ["fp"])
+    role_source: str = "oracle"
+    probe: str | None = None
+    policy_variants: str = DEFAULT_VARIANTS_PATH
+    sink_tokens: int = 4
+    recent_window: int = 32
+    snapkv_window: int = 32
+    pool_kernel: int = 7
+    group_size: int = 64
+    residual_length: int = 32
+    extra_new_tokens: int = 8
+    limit: int | None = None
+    out: str | None = None
+
+
+def load_eval_config(path: str | os.PathLike, profile: str | None = None, overrides: dict | None = None) -> EvalConfig:
+    """Top-level keys, then ``profiles.<profile>``, then non-None ``overrides``."""
+    with open(path, "r", encoding="utf-8") as f:
+        raw = yaml.safe_load(f) or {}
+    profiles = raw.pop("profiles", {}) or {}
+    merged = dict(raw)
+    if profile is not None:
+        if profile not in profiles:
+            raise ValueError(f"unknown profile {profile!r}; available: {sorted(profiles)}")
+        merged.update(profiles[profile] or {})
+    merged.update({k: v for k, v in (overrides or {}).items() if v is not None})
+    known = {f.name for f in fields(EvalConfig)}
+    unknown = set(merged) - known
+    if unknown:
+        raise ValueError(f"unknown eval config keys {sorted(unknown)}")
+    cfg = EvalConfig(**merged)
+    if not Path(cfg.policy_variants).is_absolute() and not Path(cfg.policy_variants).exists():
+        cfg.policy_variants = str(PROJECT_ROOT / cfg.policy_variants)
+    return cfg
+
+
+# --------------------------------------------------------------------------- #
+# Prefill, compression, decode
+# --------------------------------------------------------------------------- #
+@dataclass
+class PrefillState:
+    """Everything shared by all arms of one sample (computed from T-1 tokens)."""
+
+    full_cache: Any
+    attn_colsum: list[torch.Tensor]
+    attn_window: list[torch.Tensor]
+    role_ids: torch.Tensor  # (n_cached,) roles used for scoring (oracle or probe)
+    n_cached: int
+    prefill_seconds: float
+    full_kv_bytes: int
+    probe_role_accuracy: float | None = None
+
+
+def sliding_window_limit(model) -> int | None:
+    """The model's sliding-window size, or None when it attends to everything.
+
+    Phi-3-mini-4k sets ``sliding_window=2047``; Llama-3.1 and Qwen2.5 do not use one.
+    """
+    window = getattr(model.config, "sliding_window", None)
+    if window is None or getattr(model.config, "use_sliding_window", True) is False:
+        return None
+    return int(window)
+
+
+def disable_sliding_window(model) -> int | None:
+    """Turn the window off and return what it was, so runs can record the change."""
+    window = sliding_window_limit(model)
+    if window is not None:
+        model.config.sliding_window = None
+        LOG.warning(
+            "sliding_window=%d disabled: this model would otherwise attend to nothing "
+            "through a compressed cache, and would hide any prompt token older than the "
+            "window even with a full cache. Every arm is affected equally, but the model "
+            "no longer matches its deployed configuration -- say so in the write-up.",
+            window,
+        )
+    return window
+
+
+def check_sliding_window(model, max_true_position: int) -> None:
+    """Refuse to produce silently wrong numbers on a windowed model.
+
+    After eviction the next token's TRUE position is far beyond the physical cache
+    length. HF masks key column ``c`` whenever ``c <= cache_position - sliding_window``,
+    so once the true position passes the window that condition holds for *every*
+    surviving column: attention goes uniform and the answer is noise. It fails
+    quietly -- no error, just bad numbers -- so it is checked up front.
+    """
+    window = sliding_window_limit(model)
+    if window is not None and max_true_position >= window:
+        raise ValueError(
+            f"{getattr(model.config, '_name_or_path', 'model')} uses sliding-window attention "
+            f"(window={window}), but this run reaches true position {max_true_position}. Past the "
+            f"window every cached column is masked out and the results are meaningless.\n"
+            f"Fix it either way:\n"
+            f"  * keep prompts under the window: --target-tokens {max(256, window - 128)} or less, or\n"
+            f"  * pass --disable-sliding-window to evaluate with full attention (documented deviation)."
+        )
+
+
+def _device_of(model) -> torch.device:
+    return next(model.parameters()).device
+
+
+def _logits_kwargs(model) -> dict:
+    # Prefill logits are never used (see the last-prompt-token rule); keeping one
+    # position avoids a T x vocab tensor (0.6 GB for Qwen at T=1024 in fp32).
+    if "num_logits_to_keep" in inspect.signature(model.forward).parameters:
+        return {"num_logits_to_keep": 1}
+    return {}
+
+
+@torch.no_grad()
+def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "oracle", probe=None) -> PrefillState:
+    """Prefill all prompt tokens but the last, recording attention (and probe hidden)."""
+    if role_source not in ROLE_SOURCES:
+        raise ValueError(f"role_source must be one of {ROLE_SOURCES}, got {role_source!r}")
+    if role_source == "probe" and probe is None:
+        raise ValueError("role_source='probe' needs a RoleClassifier")
+    device = _device_of(model)
+    ids = bundle.input_ids[:, :-1].to(device)
+    n_cached = ids.shape[1]
+    timer = ThroughputTimer(device=device.type)
+    probe_layer = probe.layer_idx if (probe is not None and role_source == "probe") else None
+    with AttentionRecorder(model, probe_layer_idx=probe_layer, snapkv_window=cfg.snapkv_window) as rec:
+        timer.start()
+        out = run_with_recording(model, rec, input_ids=ids, use_cache=True, **_logits_kwargs(model))
+        seconds = timer.stop()
+        colsum, window, hidden = list(rec.attn_colsum), list(rec.attn_window), rec.probe_hidden
+    full = out.past_key_values
+    del out
+
+    oracle = bundle.role_ids[:n_cached]
+    probe_acc = None
+    if role_source == "probe":
+        roles = probe.classify(hidden).reshape(-1).long().cpu()
+        if roles.numel() != n_cached:
+            raise ValueError(f"probe returned {roles.numel()} roles for {n_cached} cached tokens")
+        probe_acc = float((roles == oracle).float().mean())
+    else:
+        roles = oracle.clone()
+    return PrefillState(full, colsum, window, roles, n_cached, seconds, kv_cache_bytes(full), probe_acc)
+
+
+def effective_budget(budget: int | float, n_cached: int, sink_tokens: int, recent_window: int) -> tuple[int, bool]:
+    """``(tokens, clamped)``: the resolved budget raised to the force-kept floor."""
+    requested = resolve_budget(budget, n_cached)
+    n_sink = min(sink_tokens, n_cached)
+    recent_start = max(n_cached - recent_window, n_sink)
+    forced = n_sink + (n_cached - recent_start)
+    return max(requested, forced), forced > requested
+
+
+def compress(
+    state: PrefillState, bundle: PromptBundle, arm: Arm, budget: int | float, quant: dict | None, cfg: EvalConfig
+) -> tuple[RoleConditionalCache, dict]:
+    """Build the arm's cache from the shared prefill; returns (cache, budget info)."""
+    n = state.n_cached
+    recent = max(cfg.recent_window, n - bundle.suffix_start)  # question + generation prompt stay
+    if arm.method == "full":
+        tokens, clamped, budget_arg = n, False, None
+    else:
+        tokens, clamped = effective_budget(budget, n, cfg.sink_tokens, recent)
+        budget_arg = tokens
+    cache = RoleConditionalCache.from_prefill(
+        state.full_cache,
+        method=arm.method,
+        budget=budget_arg,
+        attn_colsum=state.attn_colsum,
+        attn_window=state.attn_window,
+        role_ids=state.role_ids,
+        role_weights=arm.role_weights,
+        sink_tokens=cfg.sink_tokens,
+        recent_window=recent,
+        exposure_normalize=arm.exposure_normalize,
+        pool_kernel=cfg.pool_kernel,
+        quant=quant,
+    )
+    return cache, {"budget_tokens": int(tokens), "budget_clamped": bool(clamped), "protected_window": int(recent)}
+
+
+@torch.no_grad()
+def decode_step(model, cache: RoleConditionalCache, token_id: int) -> torch.Tensor:
+    """Feed one token at the cache's TRUE position; returns float32 ``(vocab,)`` logits."""
+    device = _device_of(model)
+    pos = int(cache.true_length)
+    out = model(
+        input_ids=torch.tensor([[int(token_id)]], device=device),
+        past_key_values=cache,
+        position_ids=torch.tensor([[pos]], device=device),
+        cache_position=torch.tensor([pos], device=device),
+        attention_mask=None,
+        use_cache=True,
+    )
+    return out.logits[0, -1].float()
+
+
+@torch.no_grad()
+def teacher_force(model, cache: RoleConditionalCache, first_token_id: int, gold_ids: torch.Tensor) -> dict:
+    """Mutates ``cache``. Scores gold tokens; ``first_logits`` are the last prompt token's."""
+    gold = [int(t) for t in gold_ids.reshape(-1).tolist()]
+    if not gold:
+        raise ValueError("gold answer tokenized to zero tokens")
+    feed = [int(first_token_id)] + gold[:-1]
+    nll, hits, first_logits = 0.0, 0, None
+    for t, tok in enumerate(feed):
+        logits = decode_step(model, cache, tok)
+        cache.set_last_role(VALUE)
+        if first_logits is None:
+            first_logits = logits.detach().cpu().clone()
+        nll += float(-torch.log_softmax(logits, dim=-1)[gold[t]])
+        hits += int(int(logits.argmax()) == gold[t])
+    return {"answer_nll": nll / len(gold), "answer_token_acc": hits / len(gold), "first_logits": first_logits}
+
+
+def stop_token_ids(model, tokenizer) -> set[int]:
+    ids: set[int] = set()
+    for src in (tokenizer.eos_token_id, getattr(getattr(model, "generation_config", None), "eos_token_id", None)):
+        if isinstance(src, int):
+            ids.add(src)
+        elif isinstance(src, (list, tuple)):
+            ids.update(int(x) for x in src)
+    return ids
+
+
+@torch.no_grad()
+def greedy_generate(
+    model, tokenizer, cache: RoleConditionalCache, first_token_id: int, max_new_tokens: int, stop_ids: Iterable[int]
+) -> tuple[str, int]:
+    """Mutates ``cache``. Returns (answer text, forward passes run)."""
+    stop = set(stop_ids)
+    token, generated, steps = int(first_token_id), [], 0
+    for _ in range(max_new_tokens):
+        logits = decode_step(model, cache, token)
+        cache.set_last_role(VALUE)
+        steps += 1
+        token = int(logits.argmax())
+        if token in stop:
+            break
+        generated.append(token)
+        text = tokenizer.decode(generated, skip_special_tokens=True)
+        if "\n" in text.lstrip():  # a newline after content ends a value-only answer
+            break
+    text = tokenizer.decode(generated, skip_special_tokens=True).strip()
+    return text.split("\n")[0].strip(), steps
+
+
+# --------------------------------------------------------------------------- #
+# Per-sample evaluation
+# --------------------------------------------------------------------------- #
+def budget_key(budget: int | float) -> float | int:
+    return int(budget) if isinstance(budget, int) and not isinstance(budget, bool) else round(float(budget), 6)
+
+
+def row_key(sample_id: str, arm: str, budget: int | float, quant: str, role_source: str) -> tuple:
+    return (str(sample_id), str(arm), budget_key(budget), str(quant), str(role_source))
+
+
+def _row_key_from_row(row: dict) -> tuple | None:
+    try:
+        return row_key(row["sample_id"], row["arm"], row["budget"], row["quant"], row["role_source"])
+    except KeyError:
+        return None
+
+
+def retention_metrics(cache: RoleConditionalCache, bundle: PromptBundle, n_cached: int) -> dict:
+    """Needle and per-role retention from ``kept_positions`` (call before decoding)."""
+    answer = bundle.answer_token_positions
+    d0, d1 = bundle.doc_token_span[0], min(bundle.doc_token_span[1], n_cached)
+    doc_roles = bundle.role_ids[d0:d1]
+    needle, per_role = [], {name: [] for name in LABEL_NAMES}
+    for kept in cache.kept_positions:
+        kept = kept.detach().cpu()
+        kept = kept[kept < n_cached]
+        mask = torch.zeros(n_cached, dtype=torch.bool)
+        mask[kept] = True
+        needle.append(float(mask[answer].float().mean()))
+        doc_mask = mask[d0:d1]
+        for rid, name in enumerate(LABEL_NAMES):
+            sel = doc_roles == rid
+            if bool(sel.any()):
+                per_role[name].append(float(doc_mask[sel].float().mean()))
+    role_ret = {n: (sum(v) / len(v) if v else None) for n, v in per_role.items()}
+
+    def ratio(a: float | None, b: float | None) -> float | None:
+        return a / b if a is not None and b not in (None, 0.0) else None
+
+    return {
+        "needle_retention_mean": sum(needle) / len(needle),
+        "needle_retention_min": min(needle),
+        "role_retention": role_ret,
+        "key_over_value_retention": ratio(role_ret["key"], role_ret["value"]),
+        "delimiter_over_value_retention": ratio(role_ret["delimiter"], role_ret["value"]),
+    }
+
+
+def _as_arm(a: Arm | str, variants: dict | None, cfg: EvalConfig) -> Arm:
+    if isinstance(a, Arm):
+        return a
+    if variants is None:
+        variants = load_policy_variants(cfg.policy_variants)
+    return parse_arm(a, variants, load_quota_variants(cfg.policy_variants))
+
+
+def evaluate_sample(
+    model,
+    tokenizer,
+    bundle: PromptBundle,
+    arms: Sequence[Arm | str],
+    budgets: Sequence[int | float],
+    quants: Sequence[str],
+    role_source: str = "oracle",
+    probe=None,
+    cfg: EvalConfig | None = None,
+    skip_keys: set[tuple] | None = None,
+    model_name: str | None = None,
+) -> list[dict]:
+    """One prefill, then one row per (arm, budget, quant) not in ``skip_keys``.
+
+    ``full`` runs once per quant with budget recorded as 1.0.
+    """
+    cfg = cfg or EvalConfig()
+    variants = None if all(isinstance(a, Arm) for a in arms) else load_policy_variants(cfg.policy_variants)
+    arm_objs = [_as_arm(a, variants, cfg) for a in arms]
+    quant_cfgs = {q: parse_quant(q, cfg.group_size, cfg.residual_length) for q in quants}
+    combos = []
+    for q in quants:
+        for arm in arm_objs:
+            for b in ([1.0] if arm.method == "full" else budgets):
+                if skip_keys and row_key(bundle.sample_id, arm.name, b, q, role_source) in skip_keys:
+                    continue
+                combos.append((arm, b, q))
+    if not combos:
+        return []
+
+    model_name = model_name or cfg.model or getattr(model.config, "_name_or_path", "")
+    device = _device_of(model)
+    stop_ids = stop_token_ids(model, tokenizer)
+    last_token = int(bundle.input_ids[0, -1])
+    last_role = int(bundle.role_ids[-1])
+    gold_ids = bundle.gold_answer_ids
+    max_new = int(gold_ids.numel()) + int(cfg.extra_new_tokens)
+    T = bundle.n_tokens
+    answer_pos = bundle.answer_token_positions
+
+    check_sliding_window(model, bundle.n_tokens + max_new)
+    state = prefill(model, bundle, cfg, role_source=role_source, probe=probe)
+    timer = ThroughputTimer(device=device.type)
+    rows: list[dict] = []
+    for arm, budget, q in combos:
+        timer.start()
+        cache, binfo = compress(state, bundle, arm, budget, quant_cfgs[q], cfg)
+        compress_seconds = timer.stop()
+        kv_bytes = kv_cache_bytes(cache)
+        kept_tokens = int(cache.get_seq_length())
+        ret = retention_metrics(cache, bundle, state.n_cached)
+
+        tf_cache = copy.deepcopy(cache)
+        tf = teacher_force(model, tf_cache, last_token, gold_ids)
+        del tf_cache
+
+        timer.start()
+        generated, steps = greedy_generate(model, tokenizer, cache, last_token, max_new, stop_ids)
+        decode_seconds = timer.stop()
+        del cache
+
+        norm_gold, norm_gen = normalize_answer(bundle.gold_answer), normalize_answer(generated)
+        rows.append(
+            {
+                "sample_id": bundle.sample_id,
+                "format": bundle.format,
+                "target_tokens": bundle.target_tokens,
+                "needle_depth": bundle.needle_depth,
+                "needle_token_depth": int(answer_pos[0]) / max(T - 1, 1),
+                "arm": arm.name,
+                "method": arm.method,
+                "variant": arm.variant,
+                "exposure_normalize": arm.exposure_normalize,
+                "budget": budget_key(budget),
+                "quant": q,
+                "role_source": role_source,
+                "model": model_name,
+                "seed": bundle.seed,
+                "delimiter_token_fraction": bundle.delimiter_token_fraction,
+                "sliding_window": sliding_window_limit(model),
+                "prompt_tokens": T,
+                "answer_tokens": int(answer_pos.numel()),
+                **binfo,
+                **ret,
+                "answer_nll": tf["answer_nll"],
+                "answer_token_acc": tf["answer_token_acc"],
+                "generated": generated,
+                "gold_answer": bundle.gold_answer,
+                "em": exact_match(generated, bundle.gold_answer),
+                "contains": float(bool(norm_gold) and norm_gold in norm_gen),
+                "f1": f1_token(generated, bundle.gold_answer),
+                "kv_bytes": int(kv_bytes),
+                "full_kv_bytes": int(state.full_kv_bytes),
+                "compression_ratio": state.full_kv_bytes / kv_bytes if kv_bytes > 0 else None,
+                "kept_tokens": kept_tokens,
+                "prefill_seconds": state.prefill_seconds,
+                "compress_seconds": compress_seconds,
+                "decode_seconds": decode_seconds,
+                "decode_tokens_per_second": steps / decode_seconds if decode_seconds > 0 else None,
+                "probe_role_accuracy": state.probe_role_accuracy,
+                "last_prompt_token_role": LABEL_NAMES[last_role],
+            }
+        )
+    del state
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+    return rows
+
+
+# --------------------------------------------------------------------------- #
+# Sweep driver and summaries
+# --------------------------------------------------------------------------- #
+def run_eval(
+    cfg: EvalConfig,
+    model,
+    tokenizer,
+    probe=None,
+    writer: ResultsWriter | None = None,
+    resume: bool = True,
+    samples: list[PromptBundle] | None = None,
+) -> list[dict]:
+    """Evaluate every sample x cell, appending rows through ``writer``; returns new rows."""
+    variants = load_policy_variants(cfg.policy_variants)
+    quota_variants = load_quota_variants(cfg.policy_variants)
+    arms = [parse_arm(a, variants, quota_variants) for a in cfg.arms]
+    for q in cfg.quants:
+        parse_quant(q, cfg.group_size, cfg.residual_length)
+    if cfg.role_source not in ROLE_SOURCES:
+        raise ValueError(f"role_source must be one of {ROLE_SOURCES}")
+    if samples is None:
+        targets = cfg.target_tokens if isinstance(cfg.target_tokens, (list, tuple)) else [cfg.target_tokens]
+        samples = []
+        for tt in targets:
+            samples += make_samples(
+                tokenizer, cfg.formats, cfg.n_per_format, int(tt), cfg.seed, cfg.n_fields, cfg.use_chat_template
+            )
+    if cfg.limit is not None:
+        samples = samples[: cfg.limit]
+
+    done: set[tuple] = set()
+    if resume and writer is not None and os.path.exists(writer.path):
+        done = {k for k in map(_row_key_from_row, ResultsWriter.read(writer.path)) if k is not None}
+
+    all_rows: list[dict] = []
+    t0, n_evaluated = time.perf_counter(), 0
+    for i, bundle in enumerate(samples):
+        rows = evaluate_sample(
+            model, tokenizer, bundle, arms, cfg.budgets, cfg.quants, cfg.role_source, probe, cfg,
+            skip_keys=done, model_name=cfg.model,
+        )
+        for row in rows:
+            if writer is not None:
+                writer.write(row)
+            done.add(_row_key_from_row(row))
+        all_rows += rows
+        if rows:
+            n_evaluated += 1
+            elapsed = time.perf_counter() - t0
+            eta = elapsed / n_evaluated * (len(samples) - i - 1)
+            LOG.info(
+                "[%d/%d] %s T=%d rows=%d needle_ret(full-arm-excl)=%.2f elapsed=%.0fs eta=%.0fs",
+                i + 1, len(samples), bundle.sample_id, bundle.n_tokens, len(rows),
+                _mean([r["needle_retention_mean"] for r in rows if r["method"] != "full"]) or float("nan"),
+                elapsed, eta,
+            )
+        else:
+            LOG.info("[%d/%d] %s already complete, skipped", i + 1, len(samples), bundle.sample_id)
+    return all_rows
+
+
+def _mean(xs: Iterable[float | None]) -> float | None:
+    vals = [float(x) for x in xs if x is not None and not (isinstance(x, float) and math.isnan(x))]
+    return sum(vals) / len(vals) if vals else None
+
+
+SUMMARY_METRICS = ("needle_retention_mean", "contains", "em", "answer_nll", "key_over_value_retention", "compression_ratio")
+
+
+def summarize_rows(rows: Sequence[dict]) -> list[dict]:
+    """Mean metrics per (quant, arm, budget, role_source), in first-seen arm order."""
+    groups: dict[tuple, list[dict]] = {}
+    for r in rows:
+        groups.setdefault((r["quant"], r["arm"], r["budget"], r["role_source"]), []).append(r)
+    arm_order = {a: i for i, a in enumerate(dict.fromkeys(r["arm"] for r in rows))}
+    out = []
+    for (q, arm, b, rs), rs_rows in sorted(groups.items(), key=lambda kv: (kv[0][0], arm_order[kv[0][1]], kv[0][2])):
+        entry = {"quant": q, "arm": arm, "budget": b, "role_source": rs, "n": len(rs_rows)}
+        entry.update({m: _mean(r.get(m) for r in rs_rows) for m in SUMMARY_METRICS})
+        out.append(entry)
+    return out
+
+
+def _fmt(v: Any, width: int) -> str:
+    if v is None:
+        s = "-"
+    elif isinstance(v, float):
+        s = f"{v:.3f}"
+    else:
+        s = str(v)
+    return s[:width].ljust(width)
+
+
+def format_table(rows: Sequence[dict], columns: Sequence[tuple[str, int]]) -> str:
+    header = " ".join(name.ljust(w)[:w] for name, w in columns)
+    lines = [header, "-" * len(header)]
+    lines += [" ".join(_fmt(r.get(name), w) for name, w in columns) for r in rows]
+    return "\n".join(lines)
+
+
+SUMMARY_COLUMNS = (
+    ("quant", 5), ("arm", 28), ("budget", 6), ("n", 4), ("needle_retention_mean", 10), ("contains", 8),
+    ("em", 6), ("answer_nll", 10), ("key_over_value_retention", 10), ("compression_ratio", 10),
+)
+SANITY_COLUMNS = (
+    ("sample_id", 22), ("arm", 10), ("budget", 6), ("kept_tokens", 6), ("needle_retention_mean", 8),
+    ("answer_nll", 8), ("em", 5), ("contains", 5), ("gold_answer", 20), ("generated", 30),
+)

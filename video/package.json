@@ -1,0 +1,18 @@
+{
+  "name": "rc-quantkv-video",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Explainer video for RC-QuantKV, rendered with Remotion.",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render Walkthrough out/RC-QuantKV.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.534",
+    "@remotion/bundler": "4.0.534",
+    "@remotion/renderer": "4.0.534",
+    "remotion": "4.0.534",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
+}

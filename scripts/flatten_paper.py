@@ -1,0 +1,277 @@
+"""Flatten the IEEEtran paper into a single pandoc-friendly .tex file.
+
+    python scripts/flatten_paper.py paper build/paper_flat.tex
+
+Pandoc's LaTeX reader does not follow \\input, does not know IEEEtran's
+author/keyword macros, and renders tabularx and the algorithm float poorly.
+This script resolves all of that from the real sources, so the .docx and the
+PDF stay derived from exactly the same text -- nothing is retyped.
+
+What it changes, and why each change is safe:
+  * \\input{...}            -> inlined recursively (pandoc ignores it)
+  * IEEEtran preamble      -> article class (pandoc only needs the body)
+  * \\IEEEauthorblock*      -> plain paragraphs
+  * \\IEEEkeywords          -> a bold "Index terms" paragraph
+  * \\TODO{x}               -> a visible [TODO: x] so nothing hides in the draft
+  * \\yes / \\no             -> literal check / dash glyphs
+  * tabularx -> tabular    -> pandoc's tabularx support drops cells
+  * Y column -> l
+  * algorithm float        -> heading + numbered list (math preserved, so Word
+                              renders it as real equations)
+  * table*/figure* -> table/figure  (pandoc has no two-column float)
+  * \\includegraphics{f}    -> \\includegraphics{<figdir>/f}, since pandoc does
+                              not read \\graphicspath
+
+It deliberately does NOT touch \\cite: those are resolved by pandoc --citeproc
+against references.bib.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+
+BS = chr(92)
+
+
+def read(p: str) -> str:
+    with open(p, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def inline_inputs(text: str, root: str, depth: int = 0) -> str:
+    """Recursively replace \\input{f} with the contents of f."""
+    if depth > 10:
+        raise RuntimeError("\\input nesting too deep -- cycle?")
+
+    def sub(m: re.Match) -> str:
+        name = m.group(1)
+        path = name if name.endswith(".tex") else name + ".tex"
+        full = os.path.join(root, path)
+        if not os.path.exists(full):
+            raise FileNotFoundError(f"\\input{{{name}}} -> {full} not found")
+        return "\n" + inline_inputs(read(full), root, depth + 1) + "\n"
+
+    return re.sub(BS + BS + r"input\{([^}]+)\}", sub, text)
+
+
+def strip_comments(text: str) -> str:
+    """Drop whole-line comments; keep escaped \\% intact."""
+    out = []
+    for line in text.split("\n"):
+        if line.lstrip().startswith("%"):
+            continue
+        # trailing comment, but not \%
+        line = re.sub(r"(?<!" + BS + BS + r")%.*$", "", line)
+        out.append(line)
+    return "\n".join(out)
+
+
+def convert_algorithms(text: str) -> str:
+    """algorithm float -> a heading plus a numbered list.
+
+    Math is left untouched so pandoc emits native Word equations.
+    """
+    counter = [0]
+
+    def one(m: re.Match) -> str:
+        body = m.group(1)
+        counter[0] += 1
+        cap = ""
+        cm = re.search(BS + BS + r"caption\{", body)
+        if cm:  # brace-match the caption, which contains nested braces
+            i = cm.end() - 1
+            d = 0
+            for j in range(i, len(body)):
+                if body[j] == "{":
+                    d += 1
+                elif body[j] == "}":
+                    d -= 1
+                    if d == 0:
+                        cap = body[i + 1 : j]
+                        break
+        inner = re.search(
+            BS + BS + r"begin\{algorithmic\}(?:\[\d*\])?(.*?)" + BS + BS + r"end\{algorithmic\}",
+            body,
+            re.S,
+        )
+        lines: list[str] = []
+        if inner:
+            raw = inner.group(1)
+            raw = re.sub(BS + BS + r"WHILE\{(.*?)\}\s*$", r"while \1 do", raw, flags=re.M | re.S)
+            raw = re.sub(BS + BS + r"IF\{(.*?)\}\s*$", r"if \1 then", raw, flags=re.M | re.S)
+            raw = raw.replace(BS + "ELSE", "else")
+            raw = raw.replace(BS + "ENDWHILE", "end while")
+            raw = raw.replace(BS + "ENDIF", "end if")
+            raw = raw.replace(BS + "ENDFOR", "end for")
+            raw = raw.replace(BS + "textit{// ", "(")
+            for chunk in raw.split(BS + "STATE"):
+                t = chunk.strip()
+                if not t:
+                    continue
+                t = re.sub(r"\s*\n\s*", " ", t)
+                lines.append(t)
+        head = f"{BS}paragraph{{Algorithm {counter[0]}: {cap.strip()}}}"
+        if not lines:
+            return head
+        items = "\n".join(BS + "item " + l for l in lines)
+        return head + "\n" + BS + "begin{enumerate}\n" + items + "\n" + BS + "end{enumerate}\n"
+
+    return re.sub(
+        BS + BS + r"begin\{algorithm\}(?:\[[^\]]*\])?(.*?)" + BS + BS + r"end\{algorithm\}",
+        one,
+        text,
+        flags=re.S,
+    )
+
+
+def _brace_group(text: str, start: int) -> tuple[str, int]:
+    """Return the contents of the {...} group beginning at `start`, and the
+    index just past its closing brace. Handles nested braces, which a
+    [^}]* regex cannot -- a tabularx column spec such as @{}l l Y Y c@{}
+    contains braces of its own."""
+    assert text[start] == "{", f"expected a brace at {start}"
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1 : i], i + 1
+    raise ValueError("unbalanced brace group")
+
+
+def _replace_author_block(text: str) -> str:
+    """Flatten IEEEtran's \\author{...} into one placeholder paragraph per line.
+
+    The block nests \\IEEEauthorblockN / \\IEEEauthorblockA and separates lines
+    with \\\\, which cannot survive being mapped onto \\textbf/\\textit: every
+    line after the first is silently dropped. So the block is rebuilt as a
+    sequence of short paragraphs, which is what a draft reader needs anyway.
+    """
+    marker = BS + "author{"
+    j = text.find(marker)
+    if j < 0:
+        return text
+    inner, end = _brace_group(text, j + len(marker) - 1)
+
+    # Keep the leaf content of each author block, in order.
+    items: list[str] = []
+    for blk in re.finditer(BS + BS + r"IEEEauthorblock[NA]\{", inner):
+        body, _ = _brace_group(inner, blk.end() - 1)
+        for line in body.split(BS * 2):
+            line = line.strip()
+            line = re.sub(BS + BS + r"(textit|textbf|emph)\{([^}]*)\}", r"\2", line)
+            if line:
+                items.append(line)
+
+    rebuilt = "\n\n".join(BS + "noindent " + it + BS * 2 for it in items)
+    text = text[:j] + text[end:]
+    mt = text.find(BS + "maketitle")
+    if mt < 0:
+        return text + "\n\n" + rebuilt
+    mt += len(BS + "maketitle")
+    return text[:mt] + "\n\n" + rebuilt + "\n" + text[mt:]
+
+
+def _convert_tabularx(text: str) -> str:
+    """\\begin{tabularx}{<width>}{<colspec>} -> \\begin{tabular}{<colspec>},
+    rewriting the X-style Y column (defined via \\newcolumntype in the real
+    preamble) to l, since plain tabular has no such column type."""
+    marker = BS + "begin{tabularx}"
+    out = []
+    i = 0
+    while True:
+        j = text.find(marker, i)
+        if j < 0:
+            out.append(text[i:])
+            break
+        out.append(text[i:j])
+        k = j + len(marker)
+        _width, k = _brace_group(text, k)   # discard \textwidth
+        spec, k = _brace_group(text, k)
+        spec = spec.replace("Y", "l").replace("X", "l")
+        out.append(BS + "begin{tabular}{" + spec + "}")
+        i = k
+    return "".join(out)
+
+
+def main() -> None:
+    src_dir = sys.argv[1] if len(sys.argv) > 1 else "paper"
+    out_path = sys.argv[2] if len(sys.argv) > 2 else "build/paper_flat.tex"
+    figdir = sys.argv[3] if len(sys.argv) > 3 else "figures"
+
+    text = inline_inputs(read(os.path.join(src_dir, "main.tex")), src_dir)
+    text = strip_comments(text)
+
+    # --- title / author block, which pandoc's IEEEtran support cannot read
+    title = re.search(BS + BS + r"title\{(.*?)\}\s*\n", text, re.S)
+    title_txt = title.group(1).replace(BS + BS, " ").strip() if title else "Untitled"
+    title_txt = re.sub(r"\s+", " ", title_txt)
+
+    text = _replace_author_block(text)
+    text = text.replace(BS + "IEEEoverridecommandlockouts", "")
+    text = re.sub(
+        BS + BS + r"begin\{IEEEkeywords\}(.*?)" + BS + BS + r"end\{IEEEkeywords\}",
+        r"\\par\\noindent\\textbf{Index terms: }\1\\par",
+        text,
+        flags=re.S,
+    )
+
+    # --- macros pandoc will not expand for us
+    text = re.sub(BS + BS + r"TODO\{([^}]*)\}", r"[TODO: \1]", text)
+    # Word-boundary match: a plain replace of "\no" would also corrupt
+    # \noindent, \nonumber and \normalsize.
+    text = re.sub(BS + BS + r"yes(?![A-Za-z])", "Yes", text)
+    text = re.sub(BS + BS + r"no(?![A-Za-z])", "--", text)
+    text = re.sub(BS + BS + r"newcommand\{[^}]*\}(\[\d\])?\{[^}]*\}", "", text)
+    text = re.sub(BS + BS + r"newcolumntype\{[^}]*\}\{[^}]*\}", "", text)
+    text = text.replace(BS + "graphicspath{{" + figdir + "/}}", "")
+    text = re.sub(BS + BS + r"graphicspath\{[^\n]*\}", "", text)
+
+    # --- floats and tables
+    text = convert_algorithms(text)
+    text = text.replace(BS + "begin{table*}", BS + "begin{table}")
+    text = text.replace(BS + "end{table*}", BS + "end{table}")
+    text = text.replace(BS + "begin{figure*}", BS + "begin{figure}")
+    text = text.replace(BS + "end{figure*}", BS + "end{figure}")
+    text = _convert_tabularx(text)
+    text = text.replace(BS + "end{tabularx}", BS + "end{tabular}")
+
+    # --- figures: pandoc does not honour \graphicspath
+    text = re.sub(
+        BS + BS + r"includegraphics(\[[^\]]*\])?\{([^}]+)\}",
+        lambda m: BS + "includegraphics{" + figdir + "/" + m.group(2) + "}",
+        text,
+    )
+
+    # --- a class pandoc is happy with; keep the body verbatim
+    body = text[text.index(BS + "begin{document}") :]
+    preamble = (
+        BS + "documentclass[11pt]{article}\n"
+        + BS + "usepackage{amsmath,amssymb}\n"
+        + BS + "usepackage{graphicx}\n"
+        + BS + "usepackage{booktabs}\n"
+        + BS + "title{" + title_txt + "}\n"
+    )
+    out = preamble + body
+
+    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as fh:
+        fh.write(out)
+
+    left = out.count(BS + "input{")
+    print(f"wrote {out_path}  ({len(out):,} chars)")
+    print(f"  unresolved \\input : {left}")
+    print(f"  title             : {title_txt[:70]}...")
+    print(f"  \\cite commands    : {len(re.findall(BS + BS + 'cite', out))}")
+    print(f"  tables            : {out.count(BS + 'begin{tabular}')}")
+    print(f"  figures           : {out.count(BS + 'includegraphics')}")
+    print(f"  TODO markers      : {out.count('[TODO:')}")
+    assert left == 0, "an \\input survived -- pandoc would silently drop it"
+
+
+if __name__ == "__main__":
+    main()

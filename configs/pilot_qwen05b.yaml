@@ -1,0 +1,42 @@
+# RC-QuantKV -- CPU pilot config.
+#
+# The dev/eval targets (Phi-3-mini 3.8B, Llama-3-8B) need ~7.6GB and ~16GB in
+# bf16. This machine has no CUDA and ~5.5GB free RAM, so neither loads here.
+# Qwen2.5-0.5B-Instruct is a same-family decoder-only model that fits, and is
+# used to validate the pipeline and produce pilot numbers. Headline results for
+# the report must be re-run on Phi-3/Llama-3 with a GPU.
+model:
+  name: Qwen/Qwen2.5-0.5B-Instruct
+  dtype: float32               # bf16 on CPU is slow and poorly supported
+  attn_implementation: eager
+
+probe:
+  layer_idx: 1
+  n_samples: 60                # CPU forward passes are the bottleneck
+  n_pairs: 20
+  max_depth: 3
+  max_length: 512
+  extract_batch_size: 1
+  train_batch_size: 4096
+  epochs: 40
+  lr: 0.002
+  weight_decay: 0.0001
+  val_frac: 0.2
+  patience: 6
+  checkpoint: checkpoints/probe_Qwen2.5-0.5B-Instruct.pt
+
+cache:
+  max_budget: 0.2
+  recent_window: 32
+  sink_tokens: 4
+  role_weights:
+    delimiter: 0.2
+    key: 0.65
+    value: 1.0
+
+quant:
+  enabled: false
+  key_bits: 4
+  value_bits: 4
+  group_size: 64
+  residual_length: 32

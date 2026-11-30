@@ -1,0 +1,23 @@
+% ABSTRACT --- ~200 words. Every figure here is also in a generated
+% table; if the pipeline is re-run, re-check this against them.
+Transformer inference is bounded by the key-value (KV) cache, whose size
+grows linearly with prompt length. Existing eviction methods rank tokens by
+a single attention-derived score and are blind to what a token \emph{is};
+on schema-dense prompts such as JSON, XML and tables, where $12$ to $48\%$ of
+tokens are pure structure, this preferentially discards the data and keeps
+the punctuation: at a $30\%$ budget SnapKV retains $33.5\%$ of
+delimiters against $23.8\%$ of answer-bearing values. We make eviction
+role-conditional without retraining the model, using a
+$9{,}219$-parameter linear probe to label each token \textsc{delimiter},
+\textsc{key} or \textsc{value}, and we evaluate the result under INT4 and
+INT2 KV quantization. Over $3{,}630$ evaluations on Phi-3-mini-4k-instruct,
+\emph{reserving} cache budget per role answers $0.520 \pm 0.151$ more
+questions than SnapKV at a $30\%$ budget and $0.440 \pm 0.160$ more than
+\emph{reweighting} scores by role under an identical scoring function, and
+composes with 4-bit storage at a $20\%$ budget for $13.1\times$ compression
+with no measurable accuracy cost (though at a $30\%$ budget 4-bit storage
+does cost $0.080 \pm 0.076$). The advantage tracks delimiter density across eight formats
+($r = 0.72$) and disappears on the least structured one. We further report
+that the per-token attention bias assumed in this literature does not
+replicate on our model, and give the budget-share mechanism that the
+evidence supports.

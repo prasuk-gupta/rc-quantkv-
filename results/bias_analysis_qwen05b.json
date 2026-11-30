@@ -1,0 +1,25 @@
+{
+  "skip_first": 4,
+  "roles": {
+    "delimiter": {
+      "attention_ratio_raw": 1.857286901939165,
+      "attention_ratio_exposure_normalised": 1.4295153166164862,
+      "value_l1_ratio": 0.7930852829610868,
+      "h2o_overranking": 1.857286901939165,
+      "vatp_overranking": 1.472986908164343,
+      "vatp_correction_pct": 20.691471703891317,
+      "calibrated_role_weight": 0.6788926598446242,
+      "with_bos_h2o_overranking": 5.018911706358119
+    },
+    "key": {
+      "attention_ratio_raw": 1.1947425089779595,
+      "attention_ratio_exposure_normalised": 1.0506921442993618,
+      "value_l1_ratio": 1.0067403450996288,
+      "h2o_overranking": 1.1947425089779595,
+      "vatp_overranking": 1.2027954857936674,
+      "vatp_correction_pct": -0.6740345099628842,
+      "calibrated_role_weight": 0.8313965356630414,
+      "with_bos_h2o_overranking": 1.2076800182970377
+    }
+  }
+}

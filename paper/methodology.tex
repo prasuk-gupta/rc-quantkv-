@@ -1,0 +1,505 @@
+% ===================================================================
+% METHODOLOGY --- professor's required sub-parts:
+%   Dataset (and WHY it was selected), Novelty & system overview,
+%   Architecture, Experimental setup, Outputs, Evaluation criteria.
+%
+% III-A and III-B are written. III-C to III-F carry their structure and
+% the content each must land; expand to the indicated lengths.
+% ===================================================================
+\section{Methodology}
+\label{sec:method}
+
+% -------------------------------------------------------------------
+\subsection{Dataset and why it was selected}
+\label{sec:method:data}
+
+Each evaluation sample is a synthetically generated structured document
+containing exactly one planted fact, paired with a question about that
+fact. The document is grown until the full prompt reaches a target length
+of $1{,}800$ tokens; the answer is a \textsc{value} token span located at a
+controlled depth inside the structure:
+
+\begin{quote}\small\ttfamily
+\{"records": [\ldots \{"id": "rec\_41",\\
+\hspace*{1em}"owner\_email": "papa-5459-kilo"\} \ldots]\}\\[2pt]
+Q: In the record with id rec\_41, what is the\\
+\hspace*{1em}value of owner\_email?\\
+A: papa-5459-kilo
+\end{quote}
+
+\emph{Why synthetic rather than a public benchmark.} This is a
+deliberate design decision with three independent justifications, and we
+state it plainly because it is also the study's principal limitation.
+
+\begin{enumerate}
+ \item \emph{Ground-truth role labels are required.} To measure whether
+ role-conditional eviction works, the true role of every token must
+ be known. Only a generator supplies that exactly. On naturally
+ occurring data the allocation policy and the role classifier would
+ be confounded, and a negative result could not be attributed to
+ either.
+ \item \emph{Delimiter density must be a controlled variable.} The central
+ hypothesis is that the benefit scales with schema density. Testing
+ it requires formats that differ in density while holding records,
+ needle and prompt length fixed. No public corpus offers that
+ factorisation.
+ \item \emph{The answer's cache position must be known.} Needle retention,
+the fraction of answer-bearing tokens still cached after
+ eviction, is a model-independent metric that isolates the
+ eviction rule from the model's reading ability. It requires knowing
+ exactly which cache positions hold the answer.
+\end{enumerate}
+
+\emph{Guarding against triviality.} Synthetic data risks being easier
+than real data. An initial version of the generator produced documents in
+which the delimiter and content character sets were disjoint, so a lexical
+lookup table would have achieved perfect role classification and the probe
+would have been unnecessary. Values now embed punctuation, timestamps,
+URLs, ratios and identifiers such as \{a1b2\}, so that
+distinguishing a brace inside a payload from a structural brace requires
+context. On HTML tables the probe exceeds a lexical lookup baseline by
+$+0.2256$ accuracy, confirming the hardening had the intended effect.
+
+\emph{Formats.} Eight serialisations span the density range:
+
+\input{tab_formats}
+
+\emph{Role labelling.} Documents are generated character by character
+with known per-character roles. Token labels are obtained by mapping the
+tokenizer's offsets onto those characters and assigning each token the
+majority role over its span, ties resolving \textsc{value} $>$ \textsc{key}
+$>$ \textsc{delimiter}.
+
+% -------------------------------------------------------------------
+\subsection{Novelty and system overview}
+\label{sec:method:overview}
+
+Figure~\ref{fig:dfd} gives the end-to-end data flow. A document is
+generated, prefilled once, and the resulting cache is then compressed
+independently by each experimental arm; everything to the left of the
+eviction stage is shared, so arms differ \emph{only} in which tokens
+survive and how those survivors are stored.
+
+\begin{figure*}[tbp]
+\centering
+\caption{System data flow. Document generation, prefill, role labelling,
+scoring, eviction, quantization, decoding and metrics. Every arm
+compresses the same prefill cache.}
+\label{fig:dfd}
+\includegraphics[width=\textwidth]{dfd.png}
+\end{figure*}
+
+The novel element is not the existence of role conditioning, that is
+Mandal's~\cite{mandal2026adaptive}, but the factorisation of the design
+space it enables. We hold the scoring function, the budget and the prefill
+cache fixed, and vary exactly three things: the \emph{mechanism} by which
+roles act (multipliers vs.\ quotas), the \emph{storage precision} of the
+survivors (fp16/INT4/INT2, optionally role-exact), and the
+\emph{density} of the input format. That factorisation is what allows the
+mechanism question to be answered at all.
+
+In methodological terms the study makes five moves. It \emph{separates}
+the two mechanisms by which a role label can act on eviction, holding the
+score function fixed so that the comparison is between allocation and
+reweighting rather than between score functions. It \emph{composes} the
+resulting policy with 4-bit and 2-bit storage and measures, rather than
+assumes, that the two reductions are independent in quality as well as
+multiplicative in memory. It \emph{varies} delimiter density as a
+controlled factor across eight serialisations, which is what makes the
+central hypothesis falsifiable: the benefit is predicted to shrink toward
+zero as structure disappears, and a method that helped everywhere would be
+evidence against the stated mechanism rather than for it. It
+\emph{substitutes} a learned $38.5$\,KB probe for ground-truth labels and
+reports the resulting degradation in full, so that the deployable pipeline
+is never confused with the oracle one. And it \emph{re-measures} the
+per-token attention bias that motivates the approach on a second model,
+which is what reveals that the published mechanism does not account for the
+effect we observe.
+
+% -------------------------------------------------------------------
+\subsection{Architecture}
+\label{sec:method:arch}
+
+\subsubsection{Scoring}
+Let $A \in \mathbb{R}^{T \times T}$ be the lower-triangular attention
+probability matrix of a prefill pass, $A = \mathrm{softmax}\!\left(QK^{\top}/\sqrt{d}\right)$
+with the causal mask applied. The accumulated importance of cached position
+$j$ is the column sum
+\begin{equation}
+\label{eq:score}
+S_j \;=\; \sum_{i \ge j} A_{ij},
+\end{equation}
+which is H2O's criterion~\cite{zhang2023h2o}. Taking the top-$k$ of $S$
+defines our h2o arm.
+
+Two refinements define the other baselines. SnapKV~\cite{li2024snapkv}
+restricts the sum of (\ref{eq:score}) to an observation window of the last
+$W$ query positions and then applies a one-dimensional max-pool of width
+$k = 7$ to the resulting scores before ranking. We use $W = 32$; the
+antecedent work uses $W = 64$, so this is a deviation rather than a shared
+default, and it applies identically to every windowed arm here:
+\begin{equation}
+\label{eq:snapkv}
+S^{\text{snap}}_j \;=\; \max_{|\delta| \le 3} \;\sum_{i = T-W}^{T} A_{i,\,j+\delta}.
+\end{equation}
+The pooling is what makes SnapKV a demanding baseline on this task. An
+answer occupies a span of roughly ten tokens; an unpooled ranking can
+retain the single highest-scoring token of that span and discard its
+neighbours, leaving an unreadable fragment, whereas (\ref{eq:snapkv})
+propagates a high score across the span and so tends to keep it whole.
+VATP~\cite{guo2024vatp} instead reweights by value magnitude,
+$S^{\text{vatp}}_j = S_j \cdot \lVert v_j \rVert_1$.
+
+For measurement only, we also report \emph{exposure-normalised} scores
+\begin{equation}
+\label{eq:exposure}
+\tilde{S}_j \;=\; \frac{S_j}{T - j},
+\end{equation}
+which divide out the number of queries that could have attended to position
+$j$. This is ZipCache's $nnz$ normalisation~\cite{he2024zipcache} and is
+not our contribution. It matters here because the raw ratio in
+(\ref{eq:score}) conflates a role's intrinsic salience with the positional
+distribution of that role, and the uncontrolled ratio can overstate a role
+effect by a factor of three or more
+(Section~\ref{sec:results:bias}). Arms that apply (\ref{eq:exposure}) at
+eviction time are suffixed +en.
+
+\subsubsection{The role probe}
+Each token is assigned one of three roles: \textsc{delimiter} (structural
+punctuation and markup), \textsc{key} (a field name), or \textsc{value} (a
+payload). Labels are produced by an affine map of the frozen hidden state
+$h^{(1)}_t \in \mathbb{R}^{d_{\text{model}}}$ taken from the output of the
+first transformer layer,
+\begin{equation}
+\label{eq:probe}
+\hat{r}_t \;=\; \arg\max\;\bigl(W h^{(1)}_t + b\bigr), \qquad
+W \in \mathbb{R}^{3 \times d_{\text{model}}}.
+\end{equation}
+For $d_{\text{model}} = 3072$ this is $3072 \times 3 + 3 = 9{,}219$
+parameters: $18.0$\,KB of weights in fp16, and a $38.5$\,KB checkpoint on
+disk, which is stored in fp32 and carries the serialisation header. The
+$38.5$\,KB figure quoted elsewhere in this paper is the checkpoint, since
+that is what a deployment ships. The language model is never
+updated; only $W$ and $b$ are trained.
+
+Three choices in the probe's training deserve justification.
+
+\emph{Layer~1.} Structural information resolves early in the
+stack~\cite{tenney2019bert}, so the signal needed to separate a brace from
+a payload is present long before the layers that perform semantic
+integration. Reading early also makes the probe effectively free: the
+labels are available after one layer of a prefill pass that must run
+anyway.
+
+\emph{Class-weighted loss.} The three roles are not equinumerous, and their
+proportions shift substantially with format: html\_table is
+roughly half delimiter tokens while csv is roughly an eighth.
+Training therefore uses cross-entropy with inverse-frequency class weights,
+so that a format's majority role cannot be favoured by the loss simply for
+being common. We did not run the unweighted ablation, so we claim only the
+motivation and not a measured improvement.
+
+\emph{Document-level splitting.} Train and validation sets are split by
+\emph{document}, never by token. Tokens drawn from the same document are
+near-duplicates, the same field names, the same bracket shapes, the same
+generator seed, so a token-level split leaks the validation distribution
+into training and inflates the reported score. We report macro-F1 and, more
+importantly, \textsc{value} recall, because the two error directions are
+not symmetric: misclassifying a delimiter as a value wastes a cache slot,
+whereas misclassifying a value as a delimiter can destroy the answer. The
+operative metric for the deployed system is therefore recall on
+\textsc{value}, and the probe exposes a decision margin that trades
+\textsc{value} precision for recall at inference time with no retraining.
+
+\subsubsection{Mechanism A: score multipliers}
+The first way a role label can influence eviction is to scale the score:
+\begin{equation}
+\label{eq:mult}
+S'_j \;=\; w_{\text{role}(j)} \cdot S_j,
+\end{equation}
+followed by a single global top-$k$ over all positions. Suppressing a role
+means setting its weight below one. This is the natural reading of
+``make the policy role-aware'', and it is the form a reweighting such as
+VATP's already takes. Crucially, structure and content still compete for
+the same slots: a delimiter with a very high raw score can still displace a
+value token, because (\ref{eq:mult}) changes the ordering but not the
+arena. Arms using this mechanism are prefixed rc\_snapkv: or
+rc: according to the underlying score.
+
+\subsubsection{Mechanism B: budget quotas}
+The second way is to partition the budget \emph{before} any ranking
+happens. Given a budget of $\beta T$ tokens, of which $n_{\text{sink}} = 4$
+are reserved for attention sinks~\cite{xiao2024streamingllm} and
+$n_{\text{recent}}$ for a protected recent window, the remaining
+\begin{equation}
+\label{eq:slots}
+M \;=\; \lfloor \beta T \rfloor - n_{\text{sink}} - n_{\text{recent}}
+\end{equation}
+slots are divided among the roles according to a quota vector
+$q = (q_{\mathrm{DELIM}}, q_{\mathrm{KEY}}, q_{\mathrm{VALUE}})$ with
+$\sum_r q_r = 1$. Each role then ranks \emph{only its own members} and
+fills \emph{only its own allocation}. A value token is never ranked against
+a brace, because the two do not compete for the same slot.
+
+Two details are needed to make this exact rather than approximate.
+
+\emph{Largest-remainder apportionment.} The ideal allocations $q_r M$ are
+generally not integers, and truncating each independently loses slots. With
+$M = 504$ and $q = (0.25, 0, 0.75)$, the ideal shares are $126.0$ and
+$378.0$; with $q = (0.2508, 0, 0.7492)$ they are $126.4$ and $377.6$, and
+flooring gives $126 + 377 = 503$, one short. We therefore floor every share
+and distribute the remaining slots one at a time to the roles with the
+largest fractional remainders, here awarding the spare slot to the
+$0.6$ remainder of the second role for a final $126 + 378 = 504$. This is
+not a cosmetic concern. If different arms retain different numbers of
+tokens, the comparison between them measures cache size rather than
+allocation policy, and the headline result would be an artefact. Exactness
+is a fairness requirement, and a unit test asserts that every arm at a
+given budget retains an identical token count.
+
+\emph{Water-filling.} A role may not have enough members to fill its
+quota: at a $50\%$ budget on a value-sparse format, the \textsc{value}
+quota can exceed the number of value tokens present. Unfilled slots are not
+discarded. They are redistributed among the roles that still have
+unselected tokens \emph{in proportion to those roles' own quotas}, and the
+step repeats until every slot is assigned or no role can take more. When the
+remaining slack is too small to split proportionally, every proportional
+grant floors to zero, it is handed out one slot at a time, largest quota
+first, so the loop always terminates having placed every slot it can. Slack
+is by default \emph{not} allowed to flow into a role whose quota is zero,
+which means the $\alpha_{\mathrm{KEY}} = 0$ configuration genuinely leaves
+key tokens uncached rather than readmitting them through the back door.
+Algorithm~\ref{alg:quota} states both steps together.
+
+\begin{algorithm}[t]
+\caption{Role-conditional budget apportionment. Lines 3 to 5 are the
+largest-remainder step, which places exactly $M$ slots; lines 6 to 12 are
+water-filling, which re-places the slots a short role could not use.}
+\label{alg:quota}
+\footnotesize
+\begin{algorithmic}[1]
+\STATE \textbf{input} scores $S$, roles $r$, quotas $q$, slots $M$
+\STATE $\mathcal{A} \leftarrow \{\rho: |\mathcal{C}_\rho| > 0 \wedge q_\rho > 0\}$,
+ where $\mathcal{C}_\rho = \{j: r_j = \rho\}$
+\STATE $e_\rho \leftarrow M \cdot q_\rho / \sum_{\sigma \in \mathcal{A}} q_\sigma$
+ \quad\textit{// exact share, $\rho \in \mathcal{A}$}
+\STATE $a_\rho \leftarrow \lfloor e_\rho \rfloor$; add one to each of the
+ $M - \sum_\sigma a_\sigma$ roles with the largest remainder $e_\rho - a_\rho$
+\STATE $a_\rho \leftarrow \min(a_\rho,\, |\mathcal{C}_\rho|)$
+\STATE $s \leftarrow M - \sum_\rho a_\rho$
+ \quad\textit{// slack from roles with too few tokens}
+\STATE $\mathcal{O} \leftarrow \{\rho \in \mathcal{A}:
+ a_\rho < |\mathcal{C}_\rho|\}$
+\WHILE{$s > 0$ \textbf{and} $\mathcal{O} \neq \emptyset$}
+ \STATE $g_\rho \leftarrow \min\bigl(|\mathcal{C}_\rho| - a_\rho,\;
+ \lfloor s\, q_\rho / \sum_{\sigma \in \mathcal{O}} q_\sigma \rfloor\bigr)$
+\IF{$\sum_\rho g_\rho = 0$}
+ \STATE give one slot each, largest $q_\rho$ first, until $s = 0$
+\ELSE
+ \STATE $a_\rho \leftarrow a_\rho + g_\rho$; \; $s \leftarrow s - \sum_\rho g_\rho$
+\ENDIF
+\ENDWHILE
+\STATE \textbf{return} $\bigcup_\rho \mathrm{top}\text{-}a_\rho
+ \bigl(S|_{\mathcal{C}_\rho}\bigr)$
+\end{algorithmic}
+\end{algorithm}
+
+Note that allocation is by \emph{count} and never inspects a score: the
+scores decide only which members of a role survive, never how many. One
+consequence is that every layer retains the same number of tokens per role,
+which the harness requires because an eager causal mask demands equal
+physical cache lengths across layers.
+
+Following Mandal~\cite{mandal2026adaptive}, the configuration we report as
+rc\_quota:paper\_no\_key sets $q_{\mathrm{KEY}} = 0$, which
+implements that work's finding that suppressing \textsc{key} tokens is the
+best deployable filter. We also report
+rc\_quota:paper\_alpha\_key\_002, which grants keys a $2\%$ share,
+to test whether the complete suppression is doing the work.
+
+\subsubsection{Protected sets}
+Every arm, baseline and role-aware alike, unconditionally retains the first
+four positions as attention sinks~\cite{xiao2024streamingllm} and a recent
+window extended to cover the entire question. The second protection is
+essential to the validity of the experiment: the question is the last thing
+in the prompt, and a policy that evicted it would fail for a reason that
+has nothing to do with structural role. Fixing this for all arms means no
+policy can be credited with merely having kept the question.
+
+\subsubsection{Quantization}
+Survivors are stored with the KIVI scheme~\cite{liu2024kivi}. For a group
+of scalars $X$, the zero point and scale are
+\begin{equation}
+\label{eq:quant}
+z = \min X, \qquad s = \frac{\max X - \min X}{2^{b} - 1},
+\end{equation}
+and each element is stored and recovered as
+\begin{equation}
+\label{eq:dequant}
+q = \left\lfloor \frac{x - z}{s} + \tfrac{1}{2} \right\rfloor, \qquad
+\hat{x} = q s + z,
+\end{equation}
+so that $|x - \hat{x}| \le s/2$ by construction. Keys are grouped per
+channel and values per token, following that work's finding that key
+channels carry persistent outliers a per-token scale cannot absorb. The
+most recent $32$ positions are held in fp16 as a residual window.
+We additionally evaluate a \emph{role-exact} variant, suffixed
++delim, which quantizes only delimiter-role entries and keeps
+key- and value-role entries at full precision: a mixed-precision policy
+conditioned on role rather than on salience.
+
+\subsubsection{Composition, and an invariance}
+Memory scales as the product of the two factors,
+\begin{equation}
+\label{eq:compose}
+\frac{\text{bytes}}{\text{bytes}_{\text{fp16}}} \;\approx\; \beta \cdot \frac{b}{16},
+\end{equation}
+so a $20\%$ budget at four bits is roughly $13\times$ smaller rather than
+$5\times$. The measured ratios in Section~\ref{sec:results:quant} are
+slightly below this ideal because of the fp16 scales, zero points
+and residual window.
+
+One property of the design makes the quantization comparison interpretable,
+and it should be stated as a property rather than left implicit. Eviction
+is decided from the fp16 attention of the prefill pass, before any
+quantization is applied. Quantization therefore cannot change which
+tokens survive. Every row at a given arm and budget retains exactly the
+same token set regardless of precision, so the difference between an
+fp16 row and an INT4 row isolates the storage error alone, with no
+confound from a changed selection. A unit test asserts this invariance
+directly by comparing retained index sets across precisions.
+
+% -------------------------------------------------------------------
+\subsection{Experimental setup}
+\label{sec:method:setup}
+
+\input{tab_setup}
+
+Phi-3-mini-4k-instruct~\cite{abdin2024phi3} is the headline model for every
+reported number. The choice was determined by a hard constraint. Every scoring policy in
+Section~\ref{sec:method:arch} needs the attention matrix $A$ as an explicit
+tensor, and a fused kernel of the FlashAttention
+kind~\cite{dao2022flashattention} never materialises it: that is
+precisely how it saves memory. Attention must therefore run in \emph{eager}
+mode, which raises peak memory substantially, and Phi-3-mini was the largest
+ungated checkpoint that fits a single free-tier NVIDIA T4 ($16$\,GB) under
+that requirement. This is a real limitation of all score-based eviction, not
+an artefact of our harness: a deployed system would need the scores to be
+produced by a kernel that computes them cheaply alongside the fused
+attention. Qwen2.5-0.5B-Instruct~\cite{qwen2024qwen25}
+served as a CPU pilot for pipeline validation only, the probe training
+loop, the apportionment arithmetic and the quantizer were all debugged
+against it, and we report its attention-bias measurement in
+Section~\ref{sec:results:bias} as a second data point, but no headline
+result rests on it.
+
+Prompts are capped at $1{,}800$ tokens. The cap is set by the model, not by
+convenience: Phi-3-mini declares a sliding window of $2{,}047$ positions,
+and exploratory runs at $3{,}000$ tokens produced $0.000$ accuracy for
+every compressed arm. We report only the $1{,}800$-token regime, and the
+harness now refuses to run a configuration whose prompt would exceed the
+declared window rather than silently producing zeros.
+
+The test suite comprises $552$ tests. Most are ordinary unit tests over the
+apportionment, the quantizer round-trip and the role-labelling offsets, but
+three guard the claims rather than the code. test\_\allowbreak decode\_\allowbreak matches\_\allowbreak masked\_\allowbreak full\_\allowbreak cache decodes through an evicted cache and checks the
+logits against a full cache with the same columns masked, establishing that
+a compressed cache is functionally equivalent to a masked full cache rather
+than merely well-formed; a second version of it does the same under
+quantized storage. test\_\allowbreak quota\_\allowbreak counts\_\allowbreak follow\_\allowbreak shares\_\allowbreak exactly
+asserts the apportionment places exactly $M$ slots, and
+test\_\allowbreak quota\_\allowbreak is\_\allowbreak layer\_\allowbreak invariant\_\allowbreak in\_\allowbreak counts asserts the
+per-role counts do not vary across layers. A third
+asserts that the window guard described above refuses such a configuration
+rather than returning zeros, instead of producing a cache that silently
+masks everything.
+
+The two cross-cutting invariances that the comparisons rely on are verified
+in the results rather than by a unit test. Across all $540$ (sample, budget,
+precision) groups
+containing two or more arms, every arm retained an identical token count;
+and across all $400$ (sample, arm, budget) groups measured at more than one
+precision, the retained count was identical. Both hold without exception,
+as the design requires.
+
+\begin{figure*}[tbp]
+\centering
+\caption{Control flow for a single evaluated sample, from prompt
+construction to the result row written to disk.}
+\label{fig:flow}
+\includegraphics[width=0.55\textwidth]{flowchart.png}
+\end{figure*}
+
+% -------------------------------------------------------------------
+\subsection{Outputs}
+\label{sec:method:outputs}
+
+The system emits one JSONL row per
+$(\text{sample} \times \text{arm} \times \text{budget} \times
+\text{precision} \times \text{role source})$ combination, $3{,}630$ rows in
+total, of which $3{,}430$ use oracle labels and $200$ the learned probe.
+Each row records the generated text and the gold answer; three retention
+measures (needle\_retention\_mean and its minimum over answer
+tokens, a per-role role\_retention map, and the derived
+key\_over\_value\_retention and
+delimiter\_over\_value\_retention ratios); three quality measures
+(contains, exact match, and the teacher-forced
+answer\_nll of the gold answer); three cost measures
+(kv\_bytes, compression\_ratio and
+kept\_tokens); the structural context of the sample
+(format, delimiter\_token\_fraction,
+needle\_depth, prompt\_tokens, sliding\_window);
+and timings for prefill, compression and decode.
+
+Every number reported in this paper is derived from that single file by
+script. scripts/report\_numbers.py computes the statistics and
+scripts/make\_paper\_tables.js emits the \LaTeX{} tables directly;
+no figure in the results section is transcribed by hand.
+
+% -------------------------------------------------------------------
+\subsection{Evaluation criteria}
+\label{sec:method:eval}
+
+\subsubsection{Metrics}
+\emph{Needle retention} is the fraction of the answer-bearing tokens still
+present in the cache after eviction. It is model-independent and so
+isolates the eviction rule from the model's ability to read what survives;
+a policy can be compared on it even at budgets where every arm answers
+incorrectly. \emph{Answer accuracy} (contains) is the end-to-end
+outcome: whether the generated continuation contains the gold answer
+string. \emph{Answer NLL} is the teacher-forced negative log-likelihood of
+the gold answer; it is more sensitive than accuracy at small sample sizes,
+which matters at $n = 50$ where accuracy can only move in steps of
+$0.02$. \emph{Key-over-value retention} is reported because it is the
+quantity the antecedent work measures, which makes it a direct replication
+axis. \emph{Compression ratio} is measured from the realised cache bytes,
+including quantization scales, zero points and the residual window, rather
+than computed from (\ref{eq:compose}).
+
+\subsubsection{Statistical protocol}
+The protocol is a deliberate part of the method and not a reporting
+afterthought.
+
+Every arm is evaluated on \emph{identical} prompts. Comparisons between
+arms are therefore taken as per-prompt differences and averaged, so that
+prompt difficulty, which varies considerably with needle depth and
+format, cancels rather than contributing variance. We report $95\%$
+confidence intervals on the mean paired difference.
+
+A difference whose interval includes zero is reported as
+inconclusive, never as a small win. This rule is applied
+uniformly, including where it works against the paper's own thesis:
+Section~\ref{sec:results:paired} reports that score multipliers are not
+distinguishable from SnapKV at a $30\%$ budget, and
+Section~\ref{sec:results:probe} reports that the deployable probe-labelled
+pipeline is not distinguishable from SnapKV on end-to-end accuracy.
+
+Finally, comparisons are restricted to a shared sample set. The
+full-precision cells cover all eight formats ($140$ prompts) while the
+quantized cells cover json and xml only ($50$), and
+comparing their raw means would compare format mixes rather than
+precisions. Concretely, the full cache scores $0.671$ averaged over eight
+formats but $0.840$ on the $50$ prompts measured at every precision; the
+latter is the only figure against which a quantized cell may legitimately
+be compared. All paired comparisons in this paper are therefore computed on
+the json+xml set, and every table states its $n$.

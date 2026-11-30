@@ -1,0 +1,333 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "n_samples": 15,
+  "budgets": [
+    0.3,
+    0.5,
+    0.7
+  ],
+  "comparisons": [
+    {
+      "title": "Base paper's quota allocator vs VATP",
+      "arm": "rc_quota:paper_no_key",
+      "baseline": "vatp",
+      "cells": [
+        {
+          "budget": 0.3,
+          "retention": "0.250 ± 0.171",
+          "retention_sig": true,
+          "accuracy": "0.267 ± 0.254",
+          "accuracy_sig": true,
+          "answer_loss": "-1.788 ± 1.107",
+          "loss_sig": true
+        },
+        {
+          "budget": 0.5,
+          "retention": "0.293 ± 0.182",
+          "retention_sig": true,
+          "accuracy": "0.400 ± 0.281",
+          "accuracy_sig": true,
+          "answer_loss": "-1.138 ± 1.179",
+          "loss_sig": false
+        },
+        {
+          "budget": 0.7,
+          "retention": "0.196 ± 0.135",
+          "retention_sig": true,
+          "accuracy": "0.200 ± 0.229",
+          "accuracy_sig": false,
+          "answer_loss": "-0.582 ± 0.688",
+          "loss_sig": false
+        }
+      ]
+    },
+    {
+      "title": "Base paper's quota allocator vs SnapKV",
+      "arm": "rc_quota:paper_no_key",
+      "baseline": "snapkv",
+      "cells": [
+        {
+          "budget": 0.3,
+          "retention": "0.195 ± 0.102",
+          "retention_sig": true,
+          "accuracy": "0.267 ± 0.254",
+          "accuracy_sig": true,
+          "answer_loss": "-1.124 ± 0.840",
+          "loss_sig": true
+        },
+        {
+          "budget": 0.5,
+          "retention": "0.213 ± 0.121",
+          "retention_sig": true,
+          "accuracy": "0.133 ± 0.195",
+          "accuracy_sig": false,
+          "answer_loss": "-0.775 ± 0.763",
+          "loss_sig": true
+        },
+        {
+          "budget": 0.7,
+          "retention": "0.127 ± 0.072",
+          "retention_sig": true,
+          "accuracy": "0.200 ± 0.310",
+          "accuracy_sig": false,
+          "answer_loss": "-0.510 ± 0.649",
+          "loss_sig": false
+        }
+      ]
+    },
+    {
+      "title": "Quotas vs score multipliers (same SnapKV score)",
+      "arm": "rc_quota:paper_no_key",
+      "baseline": "rc_snapkv:suppress_key",
+      "cells": [
+        {
+          "budget": 0.3,
+          "retention": "0.130 ± 0.077",
+          "retention_sig": true,
+          "accuracy": "0.200 ± 0.310",
+          "accuracy_sig": false,
+          "answer_loss": "-0.779 ± 0.719",
+          "loss_sig": true
+        },
+        {
+          "budget": 0.5,
+          "retention": "0.135 ± 0.093",
+          "retention_sig": true,
+          "accuracy": "0.200 ± 0.229",
+          "accuracy_sig": false,
+          "answer_loss": "-0.645 ± 0.717",
+          "loss_sig": false
+        },
+        {
+          "budget": 0.7,
+          "retention": "0.054 ± 0.042",
+          "retention_sig": true,
+          "accuracy": "0.133 ± 0.286",
+          "accuracy_sig": false,
+          "answer_loss": "-0.396 ± 0.496",
+          "loss_sig": false
+        }
+      ]
+    },
+    {
+      "title": "Suppress keys vs suppress delimiters (multipliers)",
+      "arm": "rc:suppress_key",
+      "baseline": "rc:suppress_delimiter",
+      "cells": [
+        {
+          "budget": 0.3,
+          "retention": "-0.010 ± 0.011",
+          "retention_sig": false,
+          "accuracy": "0.000 ± 0.000",
+          "accuracy_sig": false,
+          "answer_loss": "-0.061 ± 0.407",
+          "loss_sig": false
+        },
+        {
+          "budget": 0.5,
+          "retention": "0.015 ± 0.035",
+          "retention_sig": false,
+          "accuracy": "0.067 ± 0.143",
+          "accuracy_sig": false,
+          "answer_loss": "-0.234 ± 0.319",
+          "loss_sig": false
+        },
+        {
+          "budget": 0.7,
+          "retention": "0.058 ± 0.046",
+          "retention_sig": true,
+          "accuracy": "0.133 ± 0.195",
+          "accuracy_sig": false,
+          "answer_loss": "-0.264 ± 0.308",
+          "loss_sig": false
+        }
+      ]
+    },
+    {
+      "title": "Paper's alpha_KEY = 0 vs 0.02",
+      "arm": "rc_quota:paper_no_key",
+      "baseline": "rc_quota:paper_alpha_key_002",
+      "cells": [
+        {
+          "budget": 0.3,
+          "retention": "0.013 ± 0.007",
+          "retention_sig": true,
+          "accuracy": "0.067 ± 0.143",
+          "accuracy_sig": false,
+          "answer_loss": "-0.178 ± 0.281",
+          "loss_sig": false
+        },
+        {
+          "budget": 0.5,
+          "retention": "0.011 ± 0.006",
+          "retention_sig": true,
+          "accuracy": "0.133 ± 0.195",
+          "accuracy_sig": false,
+          "answer_loss": "-0.250 ± 0.451",
+          "loss_sig": false
+        },
+        {
+          "budget": 0.7,
+          "retention": "0.002 ± 0.003",
+          "retention_sig": false,
+          "accuracy": "0.133 ± 0.195",
+          "accuracy_sig": false,
+          "answer_loss": "-0.029 ± 0.038",
+          "loss_sig": false
+        }
+      ]
+    }
+  ],
+  "quant_interaction": [
+    {
+      "arm": "rc_quota:paper_no_key",
+      "cells": [
+        {
+          "budget": 0.3,
+          "did_answer_loss": "-0.019 ± 0.145"
+        },
+        {
+          "budget": 0.5,
+          "did_answer_loss": "0.062 ± 0.210"
+        },
+        {
+          "budget": 0.7,
+          "did_answer_loss": "-0.084 ± 0.181"
+        }
+      ]
+    },
+    {
+      "arm": "rc_snapkv:suppress_key",
+      "cells": [
+        {
+          "budget": 0.3,
+          "did_answer_loss": "-0.076 ± 0.183"
+        },
+        {
+          "budget": 0.5,
+          "did_answer_loss": "0.118 ± 0.210"
+        },
+        {
+          "budget": 0.7,
+          "did_answer_loss": "-0.082 ± 0.225"
+        }
+      ]
+    },
+    {
+      "arm": "rc:suppress_key",
+      "cells": [
+        {
+          "budget": 0.3,
+          "did_answer_loss": "0.092 ± 0.171"
+        },
+        {
+          "budget": 0.5,
+          "did_answer_loss": "0.070 ± 0.300"
+        },
+        {
+          "budget": 0.7,
+          "did_answer_loss": "-0.090 ± 0.164"
+        }
+      ]
+    },
+    {
+      "arm": "snapkv",
+      "cells": [
+        {
+          "budget": 0.3,
+          "did_answer_loss": "0.018 ± 0.180"
+        },
+        {
+          "budget": 0.5,
+          "did_answer_loss": "0.106 ± 0.243"
+        },
+        {
+          "budget": 0.7,
+          "did_answer_loss": "-0.046 ± 0.231"
+        }
+      ]
+    }
+  ],
+  "full_cache_int4_answer_loss_cost": "0.060 ± 0.045",
+  "memory": [
+    {
+      "arm": "full",
+      "quant": "fp",
+      "budget": 1.0,
+      "ratio": 1.0
+    },
+    {
+      "arm": "full",
+      "quant": "int4",
+      "budget": 1.0,
+      "ratio": 5.257054285453994
+    },
+    {
+      "arm": "rc_quota:paper_no_key",
+      "quant": "fp",
+      "budget": 0.3,
+      "ratio": 3.328602722281961
+    },
+    {
+      "arm": "rc_quota:paper_no_key",
+      "quant": "fp",
+      "budget": 0.5,
+      "ratio": 1.998745287135298
+    },
+    {
+      "arm": "rc_quota:paper_no_key",
+      "quant": "fp",
+      "budget": 0.7,
+      "ratio": 1.4412986560227188
+    },
+    {
+      "arm": "rc_quota:paper_no_key",
+      "quant": "int4",
+      "budget": 0.3,
+      "ratio": 10.828661350374286
+    },
+    {
+      "arm": "rc_quota:paper_no_key",
+      "quant": "int4",
+      "budget": 0.5,
+      "ratio": 7.934658983724708
+    },
+    {
+      "arm": "rc_quota:paper_no_key",
+      "quant": "int4",
+      "budget": 0.7,
+      "ratio": 6.967881592197938
+    }
+  ],
+  "points": [
+    {
+      "title": "H2O keeps the answer no better than chance.",
+      "text": "At 30%, 50% and 70% budgets it retained 24%, 47% and 71% of the answer's tokens — about the budget itself — and answered 0%, 0% and 13% correctly, against 53% with the full cache."
+    },
+    {
+      "title": "The base paper's key over-retention reproduces on Qwen2.5-0.5B.",
+      "text": "Under H2O, keys were kept 1.86×, 1.34× and 1.10× as often as values at 30/50/70% budgets, shrinking as the budget grows — the same pattern as the paper's 1.94/1.79/1.65× on Llama-3.1-8B at 5/10/20%."
+    },
+    {
+      "title": "The paper's quota allocator is the clear winner, and it replicates.",
+      "text": "Against VATP it kept 20–29 more percentage points of the answer at every budget, with confidence intervals excluding zero, and at a 70% budget it matched full-cache accuracy exactly (difference 0.00 ± 0.21). Setting the key quota to zero was marginally better than 0.02."
+    },
+    {
+      "title": "How roles are used matters more than which role is suppressed.",
+      "text": "On the same SnapKV score, quotas kept 13–14 points more of the answer than score multipliers at 30% and 50% and 5 points more at 70%, all intervals excluding zero. Suppressing keys versus delimiters with multipliers made almost no difference, with a small edge for suppressing keys at 70% — the base paper's direction."
+    },
+    {
+      "title": "Unlike the paper's Qwen2.5-7B result, the role correction still beats SnapKV here.",
+      "text": "The paper reports no gain over SnapKV on Qwen-7B. On Qwen-0.5B the quota allocator kept 13–21 more points of the answer than SnapKV (intervals exclude zero); the accuracy gain is only clear at 30%. Smaller model, 1k rather than 16k contexts and head-averaged scores are all plausible reasons."
+    },
+    {
+      "title": "INT4 did not change the picture.",
+      "text": "Quantizing the kept cache to INT4 raised answer loss only slightly (full cache +0.06 ± 0.05), and no method's advantage over VATP grew or shrank measurably: every difference-in-differences interval includes zero. At this scale the two compressions combine without visible interference. Kept-cache memory fell to 1/10.8 of the full 32-bit cache at a 30% budget."
+    },
+    {
+      "title": "The gain follows delimiter density, suggestively.",
+      "text": "At a 50% budget the quota allocator kept 90% of the answer on JSON (38% delimiters) and 98% on XML (34%), but only 42% on CSV (9%) — no better than H2O. This matches the base paper's finding that role policies stop helping on sparse-structure tables. Five prompts per format is too few to claim it."
+    }
+  ],
+  "caveat": "15 prompts per cell on a 0.5B model that answers only 53% of questions even with the full cache, at ~1,060 tokens instead of the paper's 8k–32k, using exact (oracle) role labels rather than the probe, and INT4 only. Eviction is decided from full-precision attention before quantization, so these runs cannot detect the other known failure mode — quantization corrupting which tokens get selected (Q-Hitter). Treat every result as a direction to confirm on Llama-3.1-8B and Phi-3 with 25+ prompts per format, not as a headline number."
+}

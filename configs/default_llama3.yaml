@@ -1,0 +1,36 @@
+# RC-QuantKV -- primary evaluation target (gated model; requires HF access)
+model:
+  name: meta-llama/Meta-Llama-3-8B-Instruct
+  dtype: bfloat16
+  attn_implementation: eager
+
+probe:
+  layer_idx: 1
+  n_samples: 200
+  n_pairs: 12
+  max_depth: 3
+  max_length: 1024
+  extract_batch_size: 1        # 8B in bf16 leaves little room for activations
+  train_batch_size: 4096
+  epochs: 20
+  lr: 0.001
+  weight_decay: 0.0001
+  val_frac: 0.15
+  patience: 4
+  checkpoint: checkpoints/probe_Meta-Llama-3-8B-Instruct.pt
+
+cache:
+  max_budget: 0.2
+  recent_window: 64
+  sink_tokens: 4
+  role_weights:
+    delimiter: 0.2
+    key: 0.65
+    value: 1.0
+
+quant:
+  enabled: false
+  key_bits: 4
+  value_bits: 4
+  group_size: 64
+  residual_length: 32

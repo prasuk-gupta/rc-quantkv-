@@ -1,0 +1,62 @@
+{
+ "source": "C:\\Sem7\\NLP\\Project\\rc_quantkv\\results\\ablation_Phi-3-mini-4k-instruct.jsonl",
+ "budget": 0.3,
+ "formats": [
+  "json",
+  "xml"
+ ],
+ "quant": "fp",
+ "role_source": "oracle",
+ "rows": [
+  {
+   "arm": "h2o",
+   "label": "H2O",
+   "n": 50,
+   "delimiter": 0.35127471284940837,
+   "key": 0.21113751258002594,
+   "value": 0.2661609672568738,
+   "key_over_value": 0.8063114054174436,
+   "delim_over_value": 1.3291371673936738
+  },
+  {
+   "arm": "snapkv",
+   "label": "SnapKV",
+   "n": 50,
+   "delimiter": 0.33513337082229555,
+   "key": 0.26978101251646874,
+   "value": 0.23794132842682303,
+   "key_over_value": 1.1473012313265176,
+   "delim_over_value": 1.4246376766878786
+  },
+  {
+   "arm": "vatp",
+   "label": "VATP",
+   "n": 50,
+   "delimiter": 0.32997852958738805,
+   "key": 0.22662371202372014,
+   "value": 0.2779493907652795,
+   "key_over_value": 0.8271277474441038,
+   "delim_over_value": 1.1935836904970336
+  },
+  {
+   "arm": "rc_snapkv:suppress_key",
+   "label": "Role multipliers",
+   "n": 50,
+   "delimiter": 0.43559688828885557,
+   "key": 0.023369069481559562,
+   "value": 0.30992310020141306,
+   "key_over_value": 0.07513623689336138,
+   "delim_over_value": 1.42738785886659
+  },
+  {
+   "arm": "rc_quota:paper_no_key",
+   "label": "Role quotas",
+   "n": 50,
+   "delimiter": 0.1881967905163765,
+   "key": 0.0,
+   "value": 0.5996030255034566,
+   "key_over_value": 0.0,
+   "delim_over_value": 0.32139869305641794
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+  "_provenance": "scripts/validate_probe.py on the Phi-3 layer-1 probe, Colab T4. Transcribed from the run's stdout; the checkpoint and per-format JSON were lost with the Colab runtime. The Qwen pilot equivalent is results/validate_hard.json (local, verified).",
+  "_verified": "values transcribed from captured run output, not recomputed locally",
+  "model": "microsoft/Phi-3-mini-4k-instruct",
+  "params": 9219,
+  "bytes": 39424,
+  "by_format": [
+    {"format": "csv",        "delim_frac": 0.129, "macro_f1": 0.9131, "value_recall": 0.9528, "probe_acc": 0.9928, "lexical_acc": 0.9960, "delta": -0.0031},
+    {"format": "xml",        "delim_frac": 0.401, "macro_f1": 0.9455, "value_recall": 0.8734, "probe_acc": 0.9985, "lexical_acc": 0.9457, "delta":  0.0527},
+    {"format": "json",       "delim_frac": 0.416, "macro_f1": 0.9467, "value_recall": 0.9331, "probe_acc": 0.9987, "lexical_acc": 0.9623, "delta":  0.0363},
+    {"format": "html_table", "delim_frac": 0.540, "macro_f1": 0.9849, "value_recall": 0.9974, "probe_acc": 0.9994, "lexical_acc": 0.7738, "delta":  0.2256}
+  ],
+  "qwen_pilot": {
+    "_source": "results/validate_hard.json (local, verified)",
+    "macro_f1": 0.9208105761812831,
+    "value_recall": 0.8926032660902978,
+    "value_precision": 0.85467255334805,
+    "accuracy": 0.9118991494178772,
+    "delimiter_f1": 0.9983201964078047
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "_provenance": "scripts/measure_attention_bias.py on microsoft/Phi-3-mini-4k-instruct, Colab T4, seq_len 1024, skip_first=4. Transcribed from the run's stdout; the per-format JSON artefacts were lost with the Colab runtime and must be regenerated to re-derive these from source.",
+  "_verified": "values transcribed from captured run output, not recomputed locally",
+  "model": "microsoft/Phi-3-mini-4k-instruct",
+  "normalisation": "exposure-normalised, S_j/(T-j), after discarding the first 4 sink positions",
+  "by_format": [
+    {"format": "csv",          "delim_tok_frac": 0.118, "delim_over_value": 1.46, "key_over_value": 0.61, "delim_over_value_raw": 1.45, "value_l1_ratio": 0.85, "per_doc_mean": 1.45, "per_doc_half": 0.12},
+    {"format": "json_compact", "delim_tok_frac": 0.185, "delim_over_value": 1.27, "key_over_value": 1.10, "delim_over_value_raw": 1.06, "value_l1_ratio": 0.87, "per_doc_mean": 1.28, "per_doc_half": 0.19},
+    {"format": "yaml",         "delim_tok_frac": 0.278, "delim_over_value": 1.16, "key_over_value": 1.26, "delim_over_value_raw": 1.12, "value_l1_ratio": 0.87, "per_doc_mean": 1.19, "per_doc_half": 0.23},
+    {"format": "xml",          "delim_tok_frac": 0.367, "delim_over_value": 1.06, "key_over_value": 1.00, "delim_over_value_raw": 1.03, "value_l1_ratio": 0.94, "per_doc_mean": 1.07, "per_doc_half": 0.21},
+    {"format": "json",         "delim_tok_frac": 0.425, "delim_over_value": 1.13, "key_over_value": 1.03, "delim_over_value_raw": 1.17, "value_l1_ratio": 0.92, "per_doc_mean": 1.13, "per_doc_half": 0.07},
+    {"format": "html_table",   "delim_tok_frac": 0.502, "delim_over_value": 0.80, "key_over_value": 0.57, "delim_over_value_raw": 0.78, "value_l1_ratio": 1.01, "per_doc_mean": 0.82, "per_doc_half": 0.15}
+  ],
+  "qwen_pilot": {
+    "_source": "results/bias_analysis_qwen05b.json (local, verified)",
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "delim_over_value_raw": 1.857286901939165,
+    "delim_over_value_normalised": 1.4295153166164862,
+    "delim_over_value_with_sinks": 5.018911706358119,
+    "key_over_value_raw": 1.1947425089779595,
+    "key_over_value_normalised": 1.0506921442993618
+  }
+}
