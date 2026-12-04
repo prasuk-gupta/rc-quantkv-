@@ -102,6 +102,24 @@ SWEEPS: dict[str, dict] = {
     # Item 8: is the method robust to the quota, or tuned to one setting?
     # value_075 is the published config and acts as the sweep's own control:
     # if it does not reproduce the published number, discard the sweep.
+    # His item 1 ("MOST IMPORTANT") + item 3, together. The banked Qwen-7B rows
+    # fail his wording twice: r2_qwen7b_T1800 is fp-only at n=50/cell, and the
+    # fp16-vs-INT4 three-way exists only at T=4096 at n=100. He asked for
+    # "SnapKV vs Role Multipliers vs Role Quotas at 20% and 30% budgets with
+    # fp16 and INT4"; n_per_format 100 over two formats gives n=200 per cell,
+    # which also clears his item-3 floor on the second model. MULT is
+    # rc_snapkv:suppress_key -- "RC-Mult-Oracle" in make_paper_tables.js --
+    # so this is the same controlled contrast the Phi-3 headline uses.
+    "model2_main": {
+        "question": "Item 1+3: SnapKV vs multipliers vs quotas on Qwen2.5-7B, 20/30%, fp16 and INT4, n=200",
+        "formats": ["json", "xml"], "n_per_format": 100,
+        "arms": ["full", "snapkv", "rc_snapkv:suppress_key", QUOTA],
+        "budgets": [0.2, 0.3], "quants": ["fp", "int4"],
+        # 4096, not the profile's 3000 and not 1800: it makes this run serve
+        # item 4 as well, and it matches the banked r2_qwen7b_T4096 grid so the
+        # n=100 rows there and the n=200 rows here are the same configuration.
+        "target_tokens": 4096,
+    },
     "quota_sweep": {
         "question": "Does the gain depend on the particular VALUE quota, or hold across it?",
         "formats": ["json", "xml"], "n_per_format": 25,
@@ -207,12 +225,14 @@ SWEEPS: dict[str, dict] = {
 }
 ORDER = ["core", "quant", "mixed", "formats", "probe", "exposure",
          "random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
-         "ctx_oracle", "ctx_probe", "probe_keyquota", "id_oracle", "id_probe"]
+         "ctx_oracle", "ctx_probe", "probe_keyquota", "id_oracle", "id_probe",
+         "model2_main"]
 
 # Sweeps added for Review 2. They introduce arms and formats the published run
 # never had, so they must not share its results file (see the guard in main()).
 REVIEW2_SWEEPS = {"random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
-                  "probe_keyquota", "ctx_oracle", "ctx_probe", "id_oracle", "id_probe"}
+                  "probe_keyquota", "ctx_oracle", "ctx_probe", "id_oracle", "id_probe",
+                  "model2_main"}
 
 
 def sweep_config(base: EvalConfig, name: str, overrides: dict) -> EvalConfig:
