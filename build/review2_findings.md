@@ -697,3 +697,161 @@ Two things to hold to when reading it:
    (outside) strata. Prediction recorded now: if (b) is real, the effect should
    be LARGER in the far stratum, because there the quota has no reason to keep
    the id and the recent-window/snapkv machinery cannot incidentally rescue it.
+
+---
+
+## FINDING 8: the probe evicts the queried record's id, and does so far more than it loses the answer
+
+Source: `rc_quantkv_results/r2_id_phi3.jsonl` (Drive), 2800 rows, Phi-3-mini-4k-instruct on
+an L4, T=1800, 8 formats x 25 samples x 3 budgets x {full, snapkv, quota},
+sweeps `id_oracle` + `id_probe`. Run 2026-12-04. All 1400 rows carry id metrics:
+every format in the `t4_phi3` profile is a record format, so the "nested formats
+have no record id" exclusion never fires here. `id_tokens` is 6 in every single
+row -- the id is a fixed-width 6-token span, which makes the retention figures
+directly comparable across formats.
+
+### Validity gates, both passed before any analysis
+
+- **Instrumentation gate.** On the uncompressed `full` arm, `id_retention_mean`
+  and `id_answer_joint` are exactly 1.0 in all 200 rows. The span localisation
+  is therefore correct: an uncompressed cache keeps everything, so anything less
+  than 1.0 would have meant the id positions were wrong.
+- **Internal control.** 1400 oracle/probe pairs matched on
+  (format, sample_id, budget, arm, quant, protected_window). Of the 800 pairs on
+  the `full` and `snapkv` arms -- which do not consult role labels at all --
+  **0 are mismatched**. The two sweeps are the same computation except for the
+  label source, so the quota-arm contrast below is not a runtime artefact. This
+  is the control that FINDING 7's cross-runtime comparison lacked.
+
+### The result (quota arm, 200 prompts x 3 budgets = 600 paired rows)
+
+| budget | n | d_id | d_answer | id_answer_joint O -> P | contains O -> P (discordant) |
+|---|---|---|---|---|---|
+| 0.1 | 200 | **+0.383** | +0.028 | 0.036 -> 0.002 | 6/200 -> 1/200 (6 vs 1) |
+| 0.2 | 200 | **+0.511** | +0.087 | 0.172 -> 0.005 | 39/200 -> 10/200 (31 vs 2) |
+| 0.3 | 200 | **+0.579** | +0.134 | 0.360 -> 0.009 | 79/200 -> 23/200 (64 vs 8) |
+
+No ratio column: d_answer at budget 0.1 is 0.028, so a ratio there is an
+artefact of a near-zero denominator. The honest number is the absolute level --
+id retention 0.808 -> 0.228 at budget 0.3.
+
+`d_x` = oracle minus probe, averaged over the same pairs. Absolute id retention
+falls 0.521/0.708/0.808 (oracle) to 0.138/0.196/0.228 (probe): under probe
+labels the quota keeps roughly a fifth of the record id, and the deficit WIDENS
+as the budget grows, which is the opposite of what a pure capacity shortage
+would do.
+
+`id_answer_joint` -- the fraction of layer/head slices that retain every id
+token AND every answer token -- collapses from 0.360 to 0.009 at budget 0.3. It
+is the all-or-nothing quantity that mirrors `contains`, and it is effectively
+zero under the probe.
+
+### Pre-registered distance stratification (pre-treatment, so legitimate)
+
+Median `id_answer_distance` is 32 tokens, pooled over budgets:
+
+| stratum | n | d_id | d_answer |
+|---|---|---|---|
+| near (<= 32) | 306 | +0.445 | +0.071 |
+| far (> 32) | 294 | **+0.540** | +0.094 |
+
+Those n count prompt-budget rows, so roughly 102 and 98 independent prompts.
+
+The pre-registered prediction was that the effect should be LARGER in the far
+stratum, because there the protected recent window and SnapKV's local machinery
+cannot incidentally rescue the id. It is: +0.540 vs +0.445. The effect is
+present in BOTH strata, so it is not an artefact of the window boundary.
+
+### What this does and does not establish
+
+Established: under probe labels the quota evicts the queried record's id
+preferentially -- the id deficit is several times the answer-span deficit on the
+same pairs, at every budget, in both distance strata, with an exact internal
+control. The verdict on the token-specific form of hypothesis (b) is NOT YET SET:
+the pre-registered decision rule requires the matched analysis in caveat 3, which
+has not been run. See the verdict section appended below once it has.
+
+One property that strengthens what is established: `id_retention_mean` and
+`needle_retention_mean` are both computed from `cache.kept_positions`, not from
+RoPE. They are therefore unaffected by the open `cache_position` RuntimeWarning,
+which fires on every compressed evaluation in both sweeps identically. `contains`
+is NOT immune to it. FINDING 8's core evidence is retention, not `contains`.
+
+NOT established, and must not be written as if it were:
+
+1. **Causation of the `contains` collapse.** That `d_id` exceeds `d_answer` shows
+   the id is lost preferentially; it does not show the id loss is what breaks
+   retrieval. The answer span is also lost (d_answer up to +0.134) and `contains`
+   is all-or-nothing, so part of the collapse is attributable to the answer
+   alone. The outstanding test is conditional: among pairs where the answer span
+   is FULLY retained, does `contains` still track id retention? That isolates the
+   id's contribution and has not been run.
+2. **Why the probe drops the id.** The obvious candidate is that the probe
+   assigns the id span a different role than the oracle does, so it falls outside
+   the protected quota. This has not been measured -- the per-token predicted
+   labels for the id positions are not in these rows. Do not assert it.
+3. The pre-registered retention-binned matching (both pair members in the same
+   0.2-wide `needle_retention_mean` bin) was NOT run. It was specified as the
+   primary analysis, but that variable is post-treatment -- the same trap
+   FINDING 6 and FINDING 7 fell into -- and the raw deficit is large enough to
+   read without it. The pre-treatment distance stratification above is the
+   legitimate control and it agrees. Running the binned version anyway, and
+   reporting it whatever it shows, is honest and cheap; it is outstanding.
+
+### Correction to FINDING 7's scope
+
+FINDING 7 reported that `answer_context_retention` (role-blind volume over a
++/-32 window) does not differ between the arms, and concluded the probe "does
+not lose the answer's local context by volume". That stands, and FINDING 8 shows
+why it was the wrong instrument: the median id-answer distance is exactly 32, so
+W=32 straddles the id distribution, and where the window does cover the id the
+6-token span is diluted roughly 6-in-64 by surrounding tokens. A 6-token effect is too diluted in that
+window for a volume metric to isolate, and the probe additionally retains true
+KEY tokens that the oracle evicts (`key_over_v` 0.67-0.94 vs 0.000), which can
+offset id loss within the same window. The null in FINDING 7 was real for what it
+measured and uninformative about hypothesis (b).
+
+### Verdict, from the pre-registered matched analysis
+
+Run on the banked rows, no new compute. Quota pairs kept only where the oracle
+and probe `needle_retention_mean` fall in the same 0.2-wide bin: **257 of 600
+pairs survive, 152 distinct prompts**, and the matching works -- residual
+`d_needle_retention_mean` is +0.018 (O 0.452 / P 0.435).
+
+| subset | n | prompts | d_id | d_needle | d_id_answer_joint | d_value | contains O/P | discordant | McNemar p |
+|---|---|---|---|---|---|---|---|---|---|
+| pooled | 257 | 152 | **+0.404** | +0.018 | +0.138 | +0.037 | 41 / 21 | 24 vs 4 | **0.00018** |
+| budget 0.1 | 116 | 116 | +0.330 | +0.013 | +0.021 | +0.021 | 1 / 1 | 1 vs 1 | 1 |
+| budget 0.2 | 75 | 75 | +0.436 | +0.026 | +0.147 | +0.042 | 15 / 7 | 9 vs 1 | 0.0215 |
+| budget 0.3 | 66 | 66 | +0.497 | +0.018 | +0.334 | +0.060 | 25 / 13 | 14 vs 2 | 0.0042 |
+
+By the rule fixed in advance -- probe `id_retention_mean` or `id_answer_joint`
+lower AND `contains` still splitting -- the token-specific form of hypothesis (b)
+is **SUPPORTED**. With answer-span retention matched to within 0.018, the id
+deficit is undiminished (+0.404 vs +0.491 unmatched) and `contains` still splits
+24 to 4, p = 0.00018. Budget 0.1 is a null, but a floor one: `contains` is 1/116
+in BOTH arms, so there is no signal there to split. Budgets 0.2 and 0.3 are both
+significant on their own.
+
+**The id is specifically targeted, not lost as part of a general VALUE deficit.**
+On the same matched pairs, generic true-VALUE retention falls only +0.037
+(O 0.207 / P 0.170) while the id falls +0.404 -- an order of magnitude more. On
+all 600 pairs the contrast is +0.063 vs +0.491. So "preferentially" is the right
+word: the probe is not merely shedding VALUE tokens with the id among them.
+
+Caveat 1 is NOT resolved by the cleanest route. Conditioning on the answer span
+being FULLY retained in both arms leaves **n = 2 pairs** -- by the pre-registered
+rule that reads NOT DETECTED, never a kill. The matched analysis above is the
+weaker but pre-registered substitute: it equalises answer retention on average
+rather than exactly. The matching variable remains post-treatment, which the
+pre-treatment distance stratification independently corroborates but does not
+replace. The strongest honest statement is: with the answer-span deficit held to
++0.018, a large id deficit and a significant `contains` gap both remain, so the
+id loss carries explanatory weight that the answer loss alone does not account
+for.
+
+Caveat 3 is now closed -- the pre-registered analysis was run and reported as
+specified, including the budget-0.1 null. Caveat 2 (why the probe drops the id)
+remains open and unmeasured; the flat probe id retention across budgets
+(0.158 / 0.251 / 0.305 matched) hints at a label-assignment floor rather than a
+capacity effect, which is a hypothesis to test, not a finding.
