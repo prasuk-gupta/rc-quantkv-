@@ -89,8 +89,104 @@ SWEEPS: dict[str, dict] = {
         "arms": ["h2o", "h2o+en", "vatp", "vatp+en", QUOTA, QUOTA + "+en"],
         "budgets": [0.1, 0.2], "quants": ["fp"],
     },
+    # --- Review 2 items ------------------------------------------------- #
+    # Item 9: random eviction as a quantitative floor. Same sinks, same
+    # recent window, same retained count as every other arm -- only the
+    # middle-token choice is random, which is what makes it a fair floor.
+    "random": {
+        "question": "How much of each policy's gain is the policy, and how much is just keeping k tokens?",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "random", "snapkv", RC_MULT, QUOTA],
+        "budgets": [0.05, 0.1, 0.2, 0.3, 0.5], "quants": ["fp"],
+    },
+    # Item 8: is the method robust to the quota, or tuned to one setting?
+    # value_075 is the published config and acts as the sweep's own control:
+    # if it does not reproduce the published number, discard the sweep.
+    "quota_sweep": {
+        "question": "Does the gain depend on the particular VALUE quota, or hold across it?",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "snapkv"] + [f"rc_quota:value_{v}" for v in
+                                      ("050", "060", "070", "075", "080", "090")],
+        "budgets": [0.2, 0.3], "quants": ["fp"],
+    },
+    # Item 10: the published INT4 evidence covers json and xml only, while the
+    # fp16 evidence covers all eight. This closes that asymmetry.
+    "quant_formats": {
+        "question": "Does the INT4 result hold across all eight serialisations, not just json and xml?",
+        "formats": ["json", "json_compact", "xml", "yaml", "csv", "markdown_table", "html_table", "logfmt"],
+        "n_per_format": 15,
+        "arms": ["full", "snapkv", QUOTA],
+        "budgets": [0.2, 0.3], "quants": ["fp", "int4"],
+    },
+    # Item 11, PARTIAL. sentence_kv renders the same records as English
+    # sentences ("Record id rec_1, label X, and created_at Z."), which still
+    # carries field names and punctuation: measured delimiter fraction 0.150,
+    # BETWEEN csv (0.092) and json_compact (0.181). It is a low-density
+    # STRUCTURED control, not the zero-markup prose control item 11 asks for.
+    # It separates delimiter COUNT from markup CHARACTER; the genuine
+    # unstructured-prose control still has to be written.
+    "sentence_kv_control": {
+        "question": "Does the gain fall at the low-density end, as the density hypothesis predicts?",
+        "formats": ["sentence_kv", "csv", "json"], "n_per_format": 25,
+        "arms": ["full", "snapkv", RC_MULT, QUOTA],
+        "budgets": [0.2, 0.3], "quants": ["fp"],
+    },
+    # Item 5: the deployable path. Oracle labels show a gain; predicted labels
+    # do not show a significant end-to-end one. Run the probe arms at the full
+    # budget range so the margin sweep has something to move.
+    "probe_wide": {
+        "question": "Does better VALUE recall translate into better answer accuracy?",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "snapkv", RC_MULT, QUOTA],
+        "budgets": [0.1, 0.2, 0.3], "quants": ["fp"],
+        "role_source": "probe",
+    },
+    # Item 5 follow-up. probe_wide showed rc_quota:paper_no_key collapsing from
+    # ~0.70 (oracle) to 0.055 (probe) while snapkv held at 0.200 in both, so the
+    # loss is caused by probe label error alone. paper_no_key gives KEY tokens
+    # ZERO budget, so a VALUE token the probe mislabels as KEY is evicted
+    # outright. This sweep runs paper_no_key and paper_alpha_key_002 (KEY gets a
+    # small nonzero quota) side by side on the same prompts under the same probe:
+    # if the alpha arm recovers, zero-budget KEY is the mechanism.
+    # Item 5. FINDING 6: with needle_retention_mean AND _min matched between the
+    # oracle and probe runs, oracle labels still answer ~5x more often (n=76, 9-0
+    # discordant, p=0.004). So the probe collapse is NOT answer-span loss and not
+    # across-layer concentration. The surviving hypothesis is token identity: the
+    # quota keeps the answer but evicts the LOCAL CONTEXT identifying which record
+    # the value belongs to. These two sweeps are identical except for the label
+    # source, so `answer_context_retention` and `distant_value_retention` (new in
+    # retention_metrics) can be paired by sample_id. Same formats/n/seed in both,
+    # or the pairing breaks.
+    "ctx_oracle": {
+        "question": "Does the quota evict the answer's local context? (oracle labels)",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "snapkv", RC_MULT, QUOTA],
+        "budgets": [0.2, 0.3], "quants": ["fp"],
+        "role_source": "oracle",
+    },
+    "ctx_probe": {
+        "question": "Does the quota evict the answer's local context? (probe labels)",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "snapkv", RC_MULT, QUOTA],
+        "budgets": [0.2, 0.3], "quants": ["fp"],
+        "role_source": "probe",
+    },
+    "probe_keyquota": {
+        "question": "Does giving KEY a small nonzero quota rescue the probe-labelled arms?",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "snapkv", QUOTA, QUOTA_K],
+        "budgets": [0.2, 0.3], "quants": ["fp"],
+        "role_source": "probe",
+    },
 }
-ORDER = ["core", "quant", "mixed", "formats", "probe", "exposure"]
+ORDER = ["core", "quant", "mixed", "formats", "probe", "exposure",
+         "random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide", "ctx_oracle", "ctx_probe",
+         "probe_keyquota", "ctx_oracle", "ctx_probe"]
+
+# Sweeps added for Review 2. They introduce arms and formats the published run
+# never had, so they must not share its results file (see the guard in main()).
+REVIEW2_SWEEPS = {"random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
+                  "probe_keyquota"}
 
 
 def sweep_config(base: EvalConfig, name: str, overrides: dict) -> EvalConfig:
@@ -129,6 +225,8 @@ def main() -> None:
                          "prompts longer than the window are refused")
     ap.add_argument("--device-map", default=None, help="'balanced' to shard across 2 GPUs")
     ap.add_argument("--seconds-per-eval", type=float, default=0.8, help="for the --dry-run estimate")
+    ap.add_argument("--allow-shared-results", action="store_true",
+                    help="permit Review 2 sweeps to append to the published results file (not advised)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan and exit without loading a model")
     args = ap.parse_args()
 
@@ -153,6 +251,21 @@ def main() -> None:
 
     tag = base.model.split("/")[-1]
     out = args.out or f"results/ablation_{tag}.jsonl"
+
+    # Guard: the default results file is what reproduce.py reads and every
+    # published number derives from. The Review 2 sweeps add arms and formats
+    # the published run never had, and row_key carries neither model nor
+    # context length, so mixing them in would corrupt the paper's tables
+    # silently. Require an explicit --out.
+    requested_r2 = sorted(set(names) & REVIEW2_SWEEPS)
+    if requested_r2 and args.out is None and not args.allow_shared_results:
+        raise SystemExit(
+            "refusing to write Review 2 sweeps into the published results file\n"
+            f"  sweeps: {', '.join(requested_r2)}\n"
+            f"  file:   {out}\n"
+            "Pass --out results/review2_<name>.jsonl (recommended), or\n"
+            "--allow-shared-results if you really intend to append to the published file."
+        )
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 
     total = sum(n_evaluations(c) for c in configs.values())
@@ -168,7 +281,7 @@ def main() -> None:
     if args.dry_run:
         return
 
-    from src.utils.device import load_model_and_tokenizer
+    from src.utils.device import load_model_and_tokenizer, run_metadata
 
     LOG.info("loading %s", base.model)
     model, tokenizer = load_model_and_tokenizer(
@@ -189,7 +302,7 @@ def main() -> None:
             raise SystemExit(f"probe was trained on {probe.model_name}, not {base.model}")
         LOG.info("probe: %s", probe.describe().replace("\n", " "))
 
-    writer = ResultsWriter(out, run_metadata={"model": base.model, "profile": args.profile})
+    writer = ResultsWriter(out, run_metadata=run_metadata(base.model, args, model))
     t0 = time.perf_counter()
     for name in names:
         LOG.info("=== sweep '%s': %s ===", name, SWEEPS[name]["question"])

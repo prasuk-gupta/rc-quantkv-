@@ -385,6 +385,8 @@ def test_from_prefill_never_mutates_source():
     for method in CACHE_METHODS:
         for quant in (None, Q8_SMALL):
             kwargs = {"keep_positions": _fixed_keep(T)} if method == "fixed" else {}
+            if method == "random":
+                kwargs["rand_seed"] = 7
             rc = RoleConditionalCache.from_prefill(
                 full, method=method, budget=24, attn_colsum=colsum, attn_window=window,
                 role_ids=_roles(T), role_weights=SUPPRESS_DELIM_W, sink_tokens=4, recent_window=8,
@@ -513,6 +515,8 @@ def test_real_attention_policies_decode(method):
         out.past_key_values, method=method, budget=0.5, attn_colsum=colsum, attn_window=window,
         role_ids=roles, role_weights=SUPPRESS_DELIM_W, sink_tokens=4, recent_window=8,
         exposure_normalize=method in ("h2o", "rc"),
+        # `random` scores from a seed alone; every other method ignores this.
+        rand_seed=11 if method == "random" else None,
     )
     token = out.logits[:, -1].argmax(-1, keepdim=True)
     for s in range(3):

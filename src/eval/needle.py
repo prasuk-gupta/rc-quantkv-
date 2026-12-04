@@ -86,6 +86,7 @@ import math
 import os
 import random
 import time
+import zlib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Iterable, Sequence
@@ -104,7 +105,14 @@ from src.models.llama_hook import AttentionRecorder, run_with_recording
 from src.probe.dataset_generator import DELIMITER, KEY, LABEL_NAMES, VALUE, RoleText, align_roles_to_tokens
 from src.probe.formats import FORMATS, DocumentSample, grow_to_token_length
 from src.utils.logger import ResultsWriter, get_logger
-from src.utils.metrics import ThroughputTimer, exact_match, f1_token, kv_cache_bytes, normalize_answer
+from src.utils.metrics import (
+    ThroughputTimer,
+    exact_match,
+    f1_token,
+    kv_cache_bytes,
+    normalize_answer,
+    peak_gpu_memory_mb,
+)
 
 LOG = get_logger("eval.needle")
 
@@ -458,6 +466,7 @@ class PrefillState:
     prefill_seconds: float
     full_kv_bytes: int
     probe_role_accuracy: float | None = None
+    probe_seconds: float | None = None  # None under oracle labels: no probe ran
 
 
 def sliding_window_limit(model) -> int | None:
@@ -541,14 +550,19 @@ def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "or
 
     oracle = bundle.role_ids[:n_cached]
     probe_acc = None
+    probe_seconds = None
     if role_source == "probe":
+        timer.start()
         roles = probe.classify(hidden).reshape(-1).long().cpu()
+        probe_seconds = timer.stop()
         if roles.numel() != n_cached:
             raise ValueError(f"probe returned {roles.numel()} roles for {n_cached} cached tokens")
         probe_acc = float((roles == oracle).float().mean())
     else:
         roles = oracle.clone()
-    return PrefillState(full, colsum, window, roles, n_cached, seconds, kv_cache_bytes(full), probe_acc)
+    return PrefillState(
+        full, colsum, window, roles, n_cached, seconds, kv_cache_bytes(full), probe_acc, probe_seconds
+    )
 
 
 def effective_budget(budget: int | float, n_cached: int, sink_tokens: int, recent_window: int) -> tuple[int, bool]:
@@ -560,8 +574,19 @@ def effective_budget(budget: int | float, n_cached: int, sink_tokens: int, recen
     return max(requested, forced), forced > requested
 
 
+def arm_rand_seed(cfg_seed: int, sample_id: str, arm_name: str) -> int:
+    """Stable seed for the `random` arm: reproducible across runs and machines.
+
+    crc32 rather than hash(): hash() of a str is salted per interpreter run, so
+    a hash-derived seed would make the random baseline unreproducible.
+    """
+    tag = f"{sample_id}|{arm_name}".encode("utf-8")
+    return (int(cfg_seed) * 2654435761 + zlib.crc32(tag)) % (2 ** 31 - 1)
+
+
 def compress(
-    state: PrefillState, bundle: PromptBundle, arm: Arm, budget: int | float, quant: dict | None, cfg: EvalConfig
+    state: PrefillState, bundle: PromptBundle, arm: Arm, budget: int | float, quant: dict | None, cfg: EvalConfig,
+    rand_seed: int | None = None,
 ) -> tuple[RoleConditionalCache, dict]:
     """Build the arm's cache from the shared prefill; returns (cache, budget info)."""
     n = state.n_cached
@@ -584,6 +609,7 @@ def compress(
         exposure_normalize=arm.exposure_normalize,
         pool_kernel=cfg.pool_kernel,
         quant=quant,
+        rand_seed=rand_seed,
     )
     return cache, {"budget_tokens": int(tokens), "budget_clamped": bool(clamped), "protected_window": int(recent)}
 
@@ -672,24 +698,54 @@ def _row_key_from_row(row: dict) -> tuple | None:
         return None
 
 
+# Tokens either side of the answer span counted as its local context. 32 is the
+# scale of one record in these prompts, so the window covers the enclosing
+# record without reaching the neighbouring ones. Not tuned.
+ANSWER_CONTEXT_WINDOW = 32
+
+
 def retention_metrics(cache: RoleConditionalCache, bundle: PromptBundle, n_cached: int) -> dict:
     """Needle and per-role retention from ``kept_positions`` (call before decoding)."""
     answer = bundle.answer_token_positions
     d0, d1 = bundle.doc_token_span[0], min(bundle.doc_token_span[1], n_cached)
     doc_roles = bundle.role_ids[d0:d1]
     needle, per_role = [], {name: [] for name in LABEL_NAMES}
+
+    # Item 5. Answer-span retention does not explain the probe collapse: with
+    # needle_retention_mean AND _min matched, oracle labels still answer ~5x more
+    # often (n=76, 9-0 discordant, p=0.004). The surviving hypothesis is that the
+    # quota keeps the answer tokens but evicts the LOCAL CONTEXT that identifies
+    # which record the value belongs to. These two metrics separate "kept the
+    # answer's neighbourhood" from "kept VALUE tokens somewhere else entirely".
+    ctx_lo = max(d0, int(answer.min()) - ANSWER_CONTEXT_WINDOW)
+    ctx_hi = min(d1, int(answer.max()) + 1 + ANSWER_CONTEXT_WINDOW)
+    in_ctx = torch.zeros(n_cached, dtype=torch.bool)
+    in_ctx[ctx_lo:ctx_hi] = True
+    in_ctx[answer] = False                      # neighbourhood EXCLUDES the answer
+    value_rid = LABEL_NAMES.index("value")
+    is_far_value = torch.zeros(n_cached, dtype=torch.bool)
+    is_far_value[d0:d1] = doc_roles == value_rid
+    is_far_value[ctx_lo:ctx_hi] = False         # VALUE tokens outside the window
+    ctx_ret, far_val_ret = [], []
+
     for kept in cache.kept_positions:
         kept = kept.detach().cpu()
         kept = kept[kept < n_cached]
         mask = torch.zeros(n_cached, dtype=torch.bool)
         mask[kept] = True
         needle.append(float(mask[answer].float().mean()))
+        if bool(in_ctx.any()):
+            ctx_ret.append(float(mask[in_ctx].float().mean()))
+        if bool(is_far_value.any()):
+            far_val_ret.append(float(mask[is_far_value].float().mean()))
         doc_mask = mask[d0:d1]
         for rid, name in enumerate(LABEL_NAMES):
             sel = doc_roles == rid
             if bool(sel.any()):
                 per_role[name].append(float(doc_mask[sel].float().mean()))
     role_ret = {n: (sum(v) / len(v) if v else None) for n, v in per_role.items()}
+    ctx_mean = sum(ctx_ret) / len(ctx_ret) if ctx_ret else None
+    far_val_mean = sum(far_val_ret) / len(far_val_ret) if far_val_ret else None
 
     def ratio(a: float | None, b: float | None) -> float | None:
         return a / b if a is not None and b not in (None, 0.0) else None
@@ -700,6 +756,11 @@ def retention_metrics(cache: RoleConditionalCache, bundle: PromptBundle, n_cache
         "role_retention": role_ret,
         "key_over_value_retention": ratio(role_ret["key"], role_ret["value"]),
         "delimiter_over_value_retention": ratio(role_ret["delimiter"], role_ret["value"]),
+        "answer_context_retention": ctx_mean,
+        "distant_value_retention": far_val_mean,
+        "context_over_distant_value": ratio(ctx_mean, far_val_mean),
+        "answer_context_window": int(ANSWER_CONTEXT_WINDOW),
+        "answer_context_tokens": int(in_ctx.sum()),
     }
 
 
@@ -753,12 +814,21 @@ def evaluate_sample(
     answer_pos = bundle.answer_token_positions
 
     check_sliding_window(model, bundle.n_tokens + max_new)
+    # Item 7 of Review 2. Clear the peak counter so the eager-prefill peak is
+    # attributed to the prefill and not to whichever arm happens to run first.
+    peak_gpu_memory_mb(reset=True)
     state = prefill(model, bundle, cfg, role_source=role_source, probe=probe)
+    prefill_peak_mb = peak_gpu_memory_mb(reset=True) or None
     timer = ThroughputTimer(device=device.type)
     rows: list[dict] = []
     for arm, budget, q in combos:
+        peak_gpu_memory_mb(reset=True)
         timer.start()
-        cache, binfo = compress(state, bundle, arm, budget, quant_cfgs[q], cfg)
+        cache, binfo = compress(
+            state, bundle, arm, budget, quant_cfgs[q], cfg,
+            rand_seed=(arm_rand_seed(cfg.seed, bundle.sample_id, arm.name)
+                       if arm.method == "random" else None),
+        )
         compress_seconds = timer.stop()
         kv_bytes = kv_cache_bytes(cache)
         kept_tokens = int(cache.get_seq_length())
@@ -812,6 +882,11 @@ def evaluate_sample(
                 "decode_seconds": decode_seconds,
                 "decode_tokens_per_second": steps / decode_seconds if decode_seconds > 0 else None,
                 "probe_role_accuracy": state.probe_role_accuracy,
+                # Item 7 of Review 2. compress_seconds above is the combined
+                # allocate-and-quantize step; peak memory is this arm's own peak.
+                "probe_seconds": state.probe_seconds,
+                "prefill_peak_memory_mb": prefill_peak_mb,
+                "peak_memory_mb": (peak_gpu_memory_mb(reset=True) or None),
                 "last_prompt_token_role": LABEL_NAMES[last_role],
             }
         )

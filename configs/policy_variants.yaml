@@ -78,3 +78,45 @@ quota_variants:
   paper_alpha_key_02:
     description: "Base paper upper end of the alpha_KEY sweep"
     role_weights: {delimiter: 0.25, key: 0.2, value: 0.75}
+
+  # Review 2, item 8: VALUE-quota sweep (key=0, delimiter=1-value).
+  value_050:
+    description: "VALUE quota 0.50, delimiter 0.50, key 0.00"
+    role_weights: {delimiter: 0.5, key: 0.0, value: 0.5}
+  value_060:
+    description: "VALUE quota 0.60, delimiter 0.40, key 0.00"
+    role_weights: {delimiter: 0.4, key: 0.0, value: 0.6}
+  value_070:
+    description: "VALUE quota 0.70, delimiter 0.30, key 0.00"
+    role_weights: {delimiter: 0.3, key: 0.0, value: 0.7}
+  value_075:
+    description: "VALUE quota 0.75, delimiter 0.25, key 0.00 (= published paper_no_key; the sweep's internal control)"
+    role_weights: {delimiter: 0.25, key: 0.0, value: 0.75}
+  value_080:
+    description: "VALUE quota 0.80, delimiter 0.20, key 0.00"
+    role_weights: {delimiter: 0.2, key: 0.0, value: 0.8}
+  value_090:
+    description: "VALUE quota 0.90, delimiter 0.10, key 0.00"
+    role_weights: {delimiter: 0.1, key: 0.0, value: 0.9}
+
+
+# --------------------------------------------------------------------------------
+# Review 2, item 8: VALUE-quota sensitivity sweep.
+#
+# The paper tests only alpha_KEY (0 vs 0.02) and leaves the VALUE/DELIM split at
+# the base paper's .75/.25, so a reader cannot tell whether the method is robust
+# or tuned. This sweep varies the VALUE share across the range the review asks
+# for and pins the remainder rule, which must be fixed BEFORE the run or the
+# sweep is not interpretable:
+#
+#   REMAINDER RULE: key = 0.0, delimiter = 1 - value.
+#   Only the VALUE/DELIM boundary moves. KEY stays at the paper's best setting
+#   (alpha_KEY = 0) so this sweep has one free parameter, not two. Shares are
+#   renormalised over the roles present, so they are a ratio, not an absolute.
+#
+# value_075 IS the published configuration (identical to paper_no_key). It is
+# listed here under its sweep name so the sweep contains its own control: if
+# value_075 does not reproduce the published number, the sweep is invalid and
+# nothing else in it should be read.
+quota_sweep_note: "value quota sweep; key=0, delimiter=1-value"
+

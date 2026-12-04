@@ -170,6 +170,23 @@ def assert_parses_to_records(fmt: str, text: str, records: list[dict]) -> None:
         assert all(tag == "td" for row in p.rows[1:] for tag, _ in row)
     elif fmt == "logfmt":
         assert parse_logfmt(text) == [list(zip(cols, row)) for row in expected_text]
+    elif fmt == "sentence_kv":
+        # Prose is deliberately not machine-parseable -- that is the point of
+        # the control -- so there is no round-trip parser. Verify faithfulness
+        # instead: one sentence per record, and within each sentence every
+        # field name and its value appear, in column order.
+        sentences = [ln for ln in text.splitlines() if ln.strip()]
+        assert len(sentences) == len(records), (len(sentences), len(records))
+        for sent, row in zip(sentences, expected_text):
+            assert sent.startswith("Record "), sent
+            assert sent.endswith("."), sent
+            pos = 0
+            for col, val in zip(cols, row):
+                i = sent.find(col, pos)
+                assert i >= pos, f"field {col!r} missing or out of order in {sent!r}"
+                j = sent.find(val, i + len(col))
+                assert j > i, f"value {val!r} for {col!r} missing in {sent!r}"
+                pos = j + len(val)
     else:  # pragma: no cover
         raise AssertionError(f"no parser for {fmt}")
 
@@ -179,7 +196,9 @@ def assert_parses_to_records(fmt: str, text: str, records: list[dict]) -> None:
 # --------------------------------------------------------------------------- #
 def test_registry_lists_all_formats():
     expected = {"json", "json_compact", "xml", "yaml", "csv", "markdown_table",
-                "html_table", "logfmt", "json_nested"}
+                "html_table", "logfmt", "json_nested",
+                # Review 2, item 11: the low-density structured control.
+                "sentence_kv"}
     assert set(list_formats()) == expected == set(FORMATS)
     assert set(STRUCTURAL_CHARS) == expected
 
@@ -274,6 +293,9 @@ def encoded_value(fmt: str, v: object) -> str:
         return t.replace('"', '""') if any(c in t for c in ',"\n') else t
     if fmt == "markdown_table":
         return t.replace("|", "\\|")
+    if fmt == "sentence_kv":
+        # Prose has no quoting or escaping syntax: values are emitted bare.
+        return t
     if fmt == "logfmt":
         return t.replace("\\", "\\\\").replace('"', '\\"') if any(c in t for c in ' ="\\\'') else t
     raise AssertionError(fmt)

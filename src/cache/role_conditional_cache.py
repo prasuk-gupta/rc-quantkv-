@@ -67,7 +67,7 @@ from transformers.cache_utils import DynamicCache
 from src.cache.quantizer import KVQuantizer
 from src.probe.dataset_generator import LABEL_NAMES, NUM_ROLES, VALUE
 
-SCORING_METHODS = ("h2o", "snapkv", "vatp", "rc", "rc_snapkv", "rc_quota")
+SCORING_METHODS = ("h2o", "snapkv", "vatp", "rc", "rc_snapkv", "rc_quota", "random")
 ROLE_METHODS = ("rc", "rc_snapkv", "rc_quota")
 QUOTA_METHODS = ("rc_quota",)  # roles enter through slot counts, not the score
 WINDOW_METHODS = ("snapkv", "rc_snapkv", "rc_quota")
@@ -125,6 +125,18 @@ def _maxpool1d(x: torch.Tensor, kernel: int) -> torch.Tensor:
     return pooled.view(-1)[: x.numel()]
 
 
+def random_scores(T: int, seed: int, device: torch.device | str | None = None) -> torch.Tensor:
+    """Reproducible uniform scores ``(T,)`` for the random-eviction baseline.
+
+    Drawn on the CPU from an explicit generator and then moved, so the values
+    depend only on ``seed`` and ``T`` -- never on the device, the backend or
+    the global RNG state. That is what lets a reported random-baseline number
+    be regenerated from the config months later.
+    """
+    g = torch.Generator(device="cpu").manual_seed(int(seed) % (2 ** 63 - 1))
+    return torch.rand(T, generator=g, dtype=torch.float32).to(device)
+
+
 def policy_scores(
     method: str,
     attn_colsum: torch.Tensor | None,
@@ -134,6 +146,8 @@ def policy_scores(
     role_weights: dict | None,
     exposure_normalize: bool = False,
     pool_kernel: int = 7,
+    rand_seed: int | None = None,
+    n_positions: int | None = None,
 ) -> torch.Tensor:
     """Per-position importance ``(T,)`` float32 for one layer (see module docstring)."""
     if method in ("full", "fixed"):
@@ -142,6 +156,22 @@ def policy_scores(
         raise ValueError(f"unknown method {method!r}; expected one of {SCORING_METHODS}")
     if method in ROLE_METHODS and role_ids is None:
         raise ValueError(f"method {method!r} is role-conditional and needs role_ids, got None")
+
+    if method == "random":
+        # Needs no attention, no value norm and no roles -- only a length and a seed.
+        if rand_seed is None:
+            raise ValueError('method "random" needs rand_seed (so the draw is reproducible)')
+        T_rand = n_positions
+        if T_rand is None:
+            for cand in (attn_colsum, attn_window, value_l1, role_ids):
+                if cand is not None:
+                    T_rand = int(torch.as_tensor(cand).reshape(-1).numel())
+                    break
+        if T_rand is None:
+            raise ValueError('method "random" needs n_positions when no other tensor is given')
+        if exposure_normalize:
+            raise ValueError('"+en" is meaningless for "random" (the scores carry no exposure)')
+        return random_scores(T_rand, rand_seed)
 
     if method in WINDOW_METHODS:
         base = _score_vector(attn_window, "attn_window", method)
@@ -447,6 +477,7 @@ class RoleConditionalCache(DynamicCache):
         quant: dict | None = None,
         true_length: int | None = None,
         keep_positions: Sequence[torch.Tensor] | torch.Tensor | None = None,
+        rand_seed: int | None = None,
     ) -> "RoleConditionalCache":
         """Build an evicted copy of ``full_cache``; the source is never mutated.
 
@@ -498,6 +529,9 @@ class RoleConditionalCache(DynamicCache):
                     role_weights,
                     exposure_normalize=exposure_normalize,
                     pool_kernel=pool_kernel,
+                    # Decorrelate layers: each evicts its own random subset.
+                    rand_seed=None if rand_seed is None else int(rand_seed) * 1000003 + layer,
+                    n_positions=T,
                 ).to(device)
                 if scores.numel() != T:
                     raise ValueError(f"layer {layer}: {scores.numel()} scores for {T} cached positions")

@@ -130,7 +130,9 @@ def main(argv=None) -> None:
         if probe.model_name != cfg.model:
             raise SystemExit(f"probe was trained on {probe.model_name}, not {cfg.model}")
 
-    writer = ResultsWriter(out, run_metadata={"model": cfg.model, "profile": args.profile})
+    from src.utils.device import run_metadata
+
+    writer = ResultsWriter(out, run_metadata=run_metadata(cfg.model, args, model))
     rows = run_eval(cfg, model, tokenizer, probe=probe, writer=writer, resume=not args.no_resume)
 
     all_rows = [r for r in ResultsWriter.read(out) if r.get("model") == cfg.model]

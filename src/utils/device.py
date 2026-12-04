@@ -133,3 +133,36 @@ def load_model_and_tokenizer(
         p.requires_grad_(False)
     assert_eager_attention(model)
     return model, tokenizer
+
+def run_metadata(model_id: str, args, model) -> dict:
+    """Provenance for a results file: what actually ran, not what was requested.
+
+    ``--device``/``--dtype`` both default to "auto", and ``default_dtype_for``
+    above resolves that per card: bf16 where the GPU supports it natively, fp16
+    otherwise. One profile is therefore fp16 on a T4 and bf16 on an L4, and two
+    runs of it can disagree row-for-row with nothing in the file to explain the
+    difference -- exactly the ambiguity FINDING 7's environment caveat had to be
+    left open about. Read dtype and device off a loaded parameter, and pin the
+    library versions and the sliding-window flag down as well.
+
+    Only affects rows written from now on; banked results are untouched.
+    """
+    import transformers
+
+    param = next(model.parameters())
+    meta = {
+        "model": model_id,
+        "profile": getattr(args, "profile", None),
+        "dtype": str(param.dtype).replace("torch.", ""),
+        "device": str(param.device),
+        "transformers": transformers.__version__,
+        "torch": torch.__version__,
+        "sliding_window_disabled": bool(getattr(args, "disable_sliding_window", False)),
+        "device_map": getattr(args, "device_map", None),
+    }
+    if param.device.type == "cuda":
+        try:
+            meta["gpu"] = torch.cuda.get_device_name(param.device)
+        except Exception:  # a name lookup must never kill a sweep
+            pass
+    return meta

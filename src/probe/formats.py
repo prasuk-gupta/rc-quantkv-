@@ -431,6 +431,40 @@ def render_logfmt(records: list[dict]) -> RoleText:
     return rt
 
 
+def render_sentence_kv(records: list[dict]) -> RoleText:
+    """The same records as English sentences: the zero-structure control.
+
+    One sentence per record. Field names become noun phrases and values are
+    unquoted, so the only DELIMITER tokens are the spaces, commas and full
+    stops that any prose contains. See the module notes on role labelling.
+    """
+    cols = _columns(records)
+    rt = RoleText()
+    for rec in records:
+        rt.add("Record", DELIMITER)      # sentence connector: repeated syntax, no payload
+        rt.add(" ", DELIMITER)
+        for j, name in enumerate(cols):
+            if j:
+                rt.add(",", DELIMITER)
+                rt.add(" ", DELIMITER)
+                if j == len(cols) - 1:
+                    rt.add("and", DELIMITER)
+                    rt.add(" ", DELIMITER)
+            # Verbatim field name, underscores included, so the KEY spans are
+            # byte-identical to those of the eight structured formats.
+            rt.add(name, KEY)
+            rt.add(" ", DELIMITER)
+            text = text_scalar(rec[name])
+            # Prose carries no quoting syntax, so a value that contains a space
+            # or a comma is emitted as-is; needle uniqueness is verified on the
+            # rendered text by _render_with_needle, so a collision just redraws.
+            rt.add(text, VALUE)
+        rt.add(".", DELIMITER)
+        rt.add("\n", DELIMITER)
+    rt.validate()
+    return rt
+
+
 RECORD_FORMATS: dict[str, Callable[[list[dict]], RoleText]] = {
     "json": render_json,
     "json_compact": render_json_compact,
@@ -440,6 +474,8 @@ RECORD_FORMATS: dict[str, Callable[[list[dict]], RoleText]] = {
     "markdown_table": render_markdown_table,
     "html_table": render_html_table,
     "logfmt": render_logfmt,
+    # Negative control: zero markup, same records. See the module notes.
+    "sentence_kv": render_sentence_kv,
 }
 
 # ``json_nested`` maps to the legacy generator itself, whose signature is
@@ -463,6 +499,8 @@ STRUCTURAL_CHARS: dict[str, str] = {
     "markdown_table": "|-" + _WS,
     "html_table": "<>/" + _WS,
     "logfmt": '="' + _WS,
+    # Prose has no markup: only whitespace and sentence punctuation separate.
+    "sentence_kv": ".," + _WS,
 }
 
 
