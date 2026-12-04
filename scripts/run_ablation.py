@@ -178,15 +178,41 @@ SWEEPS: dict[str, dict] = {
         "budgets": [0.2, 0.3], "quants": ["fp"],
         "role_source": "probe",
     },
+    # Item 5, token-specific hypothesis (b). ctx_oracle/ctx_probe answered the
+    # VOLUME question and died on power: 50 samples per budget over two budgets
+    # left only 7 pairs once answer-span retention was matched. These are sized
+    # like FINDING 6 instead, which yielded 198 matched pairs: all 8 formats
+    # (200 samples per budget) and three budgets, so 0.2-wide bins still hold
+    # usable n. Arms trimmed to the faithful quota arm plus the byte-identity
+    # control; the score-multiplier arm is not a faithful reproduction and is
+    # dropped to buy samples.
+    "id_oracle": {
+        "question": "Does the quota evict the queried record's id? (oracle labels)",
+        # formats omitted on purpose: inherits the profile's full list
+        # (all 8 for t4_phi3), which is what buys the sample size.
+        "n_per_format": 25,
+        "arms": ["full", "snapkv", QUOTA],
+        "budgets": [0.1, 0.2, 0.3], "quants": ["fp"],
+        "role_source": "oracle",
+    },
+    "id_probe": {
+        "question": "Does the quota evict the queried record's id? (probe labels)",
+        # formats omitted on purpose: inherits the profile's full list
+        # (all 8 for t4_phi3), which is what buys the sample size.
+        "n_per_format": 25,
+        "arms": ["full", "snapkv", QUOTA],
+        "budgets": [0.1, 0.2, 0.3], "quants": ["fp"],
+        "role_source": "probe",
+    },
 }
 ORDER = ["core", "quant", "mixed", "formats", "probe", "exposure",
-         "random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide", "ctx_oracle", "ctx_probe",
-         "probe_keyquota", "ctx_oracle", "ctx_probe"]
+         "random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
+         "ctx_oracle", "ctx_probe", "probe_keyquota", "id_oracle", "id_probe"]
 
 # Sweeps added for Review 2. They introduce arms and formats the published run
 # never had, so they must not share its results file (see the guard in main()).
 REVIEW2_SWEEPS = {"random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
-                  "probe_keyquota"}
+                  "probe_keyquota", "ctx_oracle", "ctx_probe", "id_oracle", "id_probe"}
 
 
 def sweep_config(base: EvalConfig, name: str, overrides: dict) -> EvalConfig:

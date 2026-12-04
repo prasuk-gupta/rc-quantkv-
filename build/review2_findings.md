@@ -630,3 +630,70 @@ Caveats, not to be dropped in the write-up:
   across them. But its absolute rates must NOT be quoted interchangeably with
   Finding 6's, and any future cross-file comparison needs dtype and device
   recorded per row first.
+
+## PRE-REGISTERED: the id-span test (item 5, token-specific hypothesis (b))
+
+Written BEFORE the sweeps were run, so the decision rule cannot be chosen after
+seeing the numbers. FINDING 7 rejected the VOLUME form of (b); this tests the
+token-specific form: do the few tokens naming the QUERIED RECORD survive?
+
+### Local pre-check (tokenizer only, 40 t4_phi3 prompts, no GPU)
+
+| quantity | result |
+|---|---|
+| `needle["record_id"]` present | 40/40 (every record format) |
+| id string unique in `doc_text` | 40/40 (uniqueness guard never fires here) |
+| id span length | exactly 6 tokens, every format |
+| id -> answer token distance | min 2, median 36, max 97 |
+| id INSIDE FINDING 7's +/-32 window | **19/40 (48%)** |
+
+Per format, mean id->answer distance: csv 16, markdown_table 23, json_compact 26,
+html_table 29, logfmt 32, xml 43, yaml 48, json 50. Verbose formats spend more
+tokens per record on keys and punctuation, so the id sits further from the value.
+
+**This is a limitation of FINDING 7 that was not known when it was written.**
+W=32 was documented as "not tuned", and it turns out to straddle the id
+distribution: the id was inside the measured window in about half of prompts and
+diluted there to ~6 of 64 tokens. So FINDING 7's null partially covered the id
+tokens, weakly and inconsistently. It does not settle the token-specific
+question, and the id metrics below isolate what it blurred.
+
+### Design (sized on FINDING 6, which yielded 198 matched pairs)
+
+`ctx_oracle`/`ctx_probe` failed on power, not on method: 50 samples per budget
+over 2 budgets left 7 matched pairs. New sweeps `id_oracle` / `id_probe`:
+all 8 t4_phi3 formats x 25 = **200 prompts**, budgets **0.1 / 0.2 / 0.3**, fp,
+arms `full` + `snapkv` (byte-identity control) + `rc_quota:paper_no_key` (the
+faithful arm). The score-multiplier arm is dropped to buy sample size. 2800
+evaluations, ~68 min at the observed L4 rate of 1.46 s/eval. Fresh `--out`
+(`r2_id_phi3.jsonl`): resume skips existing `row_key`s, so new metric fields
+appear only on new rows.
+
+New metrics in `retention_metrics`: `id_retention_mean`, `id_retention_min`,
+`id_answer_joint`, `id_tokens`, `id_answer_distance`. `id_answer_joint` is the
+one no existing metric covers -- the fraction of (layer, head) keeping EVERY id
+token AND every answer token, since retrieval needs both in the same head's
+cache. It is all-or-nothing per head, mirroring `contains`.
+
+### Decision rule, fixed in advance
+
+Pair by `sample_id`; keep only pairs where BOTH members fall in the same
+0.2-wide `needle_retention_mean` bin. Then:
+
+- token-(b) **SUPPORTED** if probe `id_retention_mean` or `id_answer_joint` is
+  lower AND `contains` still splits.
+- token-(b) **DEAD** if both id metrics match between the arms and `contains`
+  still splits.
+- Report exact McNemar discordant counts for every matched subset. A null from a
+  thin subset is "NOT DETECTED", never a kill -- the FINDING 7 lesson.
+
+Two things to hold to when reading it:
+
+1. The matching variable `needle_retention_mean` is POST-treatment, the same
+   caveat FINDING 6 and FINDING 7 share. It is stated, not solved.
+2. `id_answer_distance` is PRE-treatment -- fixed by the document before any
+   arm runs -- so stratifying on it is legitimate and is NOT the stratification
+   trap. Report the comparison split into near (id inside +/-32) and far
+   (outside) strata. Prediction recorded now: if (b) is real, the effect should
+   be LARGER in the far stratum, because there the quota has no reason to keep
+   the id and the recent-window/snapkv machinery cannot incidentally rescue it.

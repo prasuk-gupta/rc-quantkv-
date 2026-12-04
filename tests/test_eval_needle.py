@@ -318,3 +318,78 @@ def test_windowed_model_masks_everything_when_it_should_have_been_refused(tok):
     min_dtype = torch.finfo(built.dtype).min
     assert bool((built <= min_dtype / 2).all()), "expected every column to be masked"
     assert torch.isfinite(logits).all()  # no crash: it just quietly attends to nothing
+
+
+# --------------------------------------------------------------------------- #
+# Item 5: the queried record's id span (token-specific form of hypothesis (b))
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("fmt", ["json", "csv", "xml", "yaml", "markdown_table", "logfmt"])
+def test_id_span_is_located_in_record_formats(tok, fmt):
+    sample = _doc(fmt, n_records=4)
+    b = build_prompt(tok, sample)
+    rid = str(sample.needle["record_id"])
+    assert b.id_token_positions is not None, f"{fmt}: no id span located"
+    pos = b.id_token_positions.tolist()
+    assert pos == sorted(pos) and len(set(pos)) == len(pos), "id positions must be sorted and unique"
+    # the span must lie inside the document, never in the protected suffix
+    d0, d1 = b.doc_token_span
+    assert d0 <= pos[0] and pos[-1] < d1 <= b.suffix_start
+    # and it must actually cover the id text
+    decoded = tok.decode(b.input_ids[0, pos[0]: pos[-1] + 1])
+    assert rid in decoded, f"{fmt}: decoded id span {decoded!r} does not contain {rid!r}"
+
+
+def test_id_span_is_none_when_the_format_has_no_record_id(tok):
+    """json_nested has no record_id; that is legitimate, not an error."""
+    sample = _doc("json_nested", n_records=4)
+    assert sample.needle.get("record_id") is None
+    b = build_prompt(tok, sample)
+    assert b.id_token_positions is None
+
+
+@torch.no_grad()
+def test_id_metrics_are_one_on_an_uncompressed_cache(tok, model, variants):
+    from src.eval.needle import retention_metrics
+
+    b = build_prompt(tok, _doc("json", n_records=4))
+    cfg = _cfg()
+    state = prefill(model, b, cfg)
+    cache, _ = compress(state, b, parse_arm("full", variants), 1.0, None, cfg)
+    m = retention_metrics(cache, b, state.n_cached)
+    assert m["id_retention_mean"] == pytest.approx(1.0)
+    assert m["id_retention_min"] == pytest.approx(1.0)
+    assert m["id_answer_joint"] == pytest.approx(1.0)
+    assert m["id_tokens"] == b.id_token_positions.numel()
+    assert m["id_answer_distance"] >= 0
+
+
+@torch.no_grad()
+def test_id_metrics_are_none_without_a_record_id(tok, model, variants):
+    from src.eval.needle import retention_metrics
+
+    b = build_prompt(tok, _doc("json_nested", n_records=4))
+    cfg = _cfg()
+    state = prefill(model, b, cfg)
+    cache, _ = compress(state, b, parse_arm("full", variants), 1.0, None, cfg)
+    m = retention_metrics(cache, b, state.n_cached)
+    for k in ("id_retention_mean", "id_retention_min", "id_answer_joint",
+              "id_tokens", "id_answer_distance"):
+        assert m[k] is None, f"{k} should be None without a record id"
+
+
+@torch.no_grad()
+def test_id_answer_joint_is_all_or_nothing_and_bounded(tok, model, variants):
+    """joint counts heads keeping EVERY id token AND every answer token, so it can
+    never exceed the mean id retention, and it is a fraction of heads."""
+    from src.eval.needle import retention_metrics
+
+    b = build_prompt(tok, _doc("json", n_records=6))
+    cfg = _cfg()
+    state = prefill(model, b, cfg)
+    for budget in (0.2, 0.5):
+        cache, _ = compress(state, b, parse_arm("snapkv", variants), budget, None, cfg)
+        m = retention_metrics(cache, b, state.n_cached)
+        assert 0.0 <= m["id_answer_joint"] <= 1.0
+        assert m["id_answer_joint"] <= m["id_retention_mean"] + 1e-9
+        assert m["id_retention_min"] <= m["id_retention_mean"] + 1e-9
+        assert 0.0 <= m["id_retention_mean"] <= 1.0

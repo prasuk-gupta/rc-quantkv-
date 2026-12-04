@@ -161,6 +161,11 @@ class PromptBundle:
     delimiter_token_fraction: float  # over document-span tokens
     question: str = ""
     needle_depth: float | None = None  # record-level depth from the generator
+    # Token positions of the QUERIED RECORD's id inside the document, or None when
+    # the format has no record id (the nested generators) or the id string is not
+    # unique in the document. Item 5's token-specific hypothesis needs these: the
+    # id is what tells the model WHICH record a value belongs to.
+    id_token_positions: torch.Tensor | None = None
     used_chat_template: bool = True
     sample_id: str = ""
     target_tokens: int | None = None
@@ -240,6 +245,20 @@ def build_prompt(tokenizer, sample: DocumentSample, use_chat_template: bool = Tr
     assert ans_pos, "no token overlaps the needle answer"
     assert doc_first <= ans_pos[0] and ans_pos[-1] < suffix_start, "answer tokens fall outside the document span"
 
+    # The queried record's id, located exactly as the answer span is. Absent or
+    # ambiguous ids are recorded as None rather than raising: the nested formats
+    # legitimately have no record id, and only the record formats are asked about.
+    # Search doc_text ONLY -- the question repeats the id and sits in the
+    # protected suffix, so searching the whole prompt would match there too.
+    id_pos_t = None
+    rid = None if sample.needle is None else sample.needle.get("record_id")
+    if rid is not None and doc_text.count(str(rid)) == 1:
+        rid_s = doc_start + doc_text.index(str(rid))
+        rid_e = rid_s + len(str(rid))
+        id_pos = [i for i, (a, b) in enumerate(offsets) if a < b and a < rid_e and b > rid_s]
+        if id_pos and doc_first <= id_pos[0] and id_pos[-1] < suffix_start:
+            id_pos_t = torch.tensor(id_pos, dtype=torch.long)
+
     role_ids = torch.tensor(labels, dtype=torch.long)
     doc_roles = role_ids[doc_first:suffix_start]
     # The prompt ends with the generation prompt, so the answer starts a new line /
@@ -260,6 +279,7 @@ def build_prompt(tokenizer, sample: DocumentSample, use_chat_template: bool = Tr
         delimiter_token_fraction=float((doc_roles == DELIMITER).float().mean()) if doc_roles.numel() else 0.0,
         question=question,
         needle_depth=sample.needle.get("depth"),
+        id_token_positions=id_pos_t,
         used_chat_template=used_chat,
     )
 
@@ -728,12 +748,33 @@ def retention_metrics(cache: RoleConditionalCache, bundle: PromptBundle, n_cache
     is_far_value[ctx_lo:ctx_hi] = False         # VALUE tokens outside the window
     ctx_ret, far_val_ret = [], []
 
+    # Item 5, token-specific form of hypothesis (b). answer_context_retention is
+    # role-blind VOLUME over ~64 tokens and its null (0.306 vs 0.301, n=100) does
+    # NOT settle whether the few tokens naming the queried record survive. A local
+    # pre-check over 40 t4_phi3 prompts: the id is 6 tokens in every format, unique
+    # in the document in 40/40, median 36 tokens from the answer (range 2-97), and
+    # inside the +/-32 window in only 19/40. So W=32 covered the id about half the
+    # time and diluted it ~6-in-64; these metrics isolate it.
+    # id_answer_joint is the quantity no existing metric covers: retrieval needs the
+    # id AND the answer in the SAME head's cache, so it is all-or-nothing per head,
+    # mirroring `contains`.
+    id_pos = bundle.id_token_positions
+    if id_pos is not None:
+        id_pos = id_pos[id_pos < n_cached]
+        if id_pos.numel() == 0:
+            id_pos = None
+    id_ret, id_joint = [], []
+
     for kept in cache.kept_positions:
         kept = kept.detach().cpu()
         kept = kept[kept < n_cached]
         mask = torch.zeros(n_cached, dtype=torch.bool)
         mask[kept] = True
         needle.append(float(mask[answer].float().mean()))
+        if id_pos is not None:
+            kept_id = mask[id_pos]
+            id_ret.append(float(kept_id.float().mean()))
+            id_joint.append(float(bool(kept_id.all()) and bool(mask[answer].all())))
         if bool(in_ctx.any()):
             ctx_ret.append(float(mask[in_ctx].float().mean()))
         if bool(is_far_value.any()):
@@ -746,6 +787,13 @@ def retention_metrics(cache: RoleConditionalCache, bundle: PromptBundle, n_cache
     role_ret = {n: (sum(v) / len(v) if v else None) for n, v in per_role.items()}
     ctx_mean = sum(ctx_ret) / len(ctx_ret) if ctx_ret else None
     far_val_mean = sum(far_val_ret) / len(far_val_ret) if far_val_ret else None
+    id_mean = sum(id_ret) / len(id_ret) if id_ret else None
+    id_min = min(id_ret) if id_ret else None
+    id_joint_mean = sum(id_joint) / len(id_joint) if id_joint else None
+    if id_pos is None:
+        id_dist = None
+    else:
+        id_dist = int(min(abs(int(j) - int(a)) for j in id_pos for a in answer))
 
     def ratio(a: float | None, b: float | None) -> float | None:
         return a / b if a is not None and b not in (None, 0.0) else None
@@ -761,6 +809,11 @@ def retention_metrics(cache: RoleConditionalCache, bundle: PromptBundle, n_cache
         "context_over_distant_value": ratio(ctx_mean, far_val_mean),
         "answer_context_window": int(ANSWER_CONTEXT_WINDOW),
         "answer_context_tokens": int(in_ctx.sum()),
+        "id_retention_mean": id_mean,
+        "id_retention_min": id_min,
+        "id_answer_joint": id_joint_mean,
+        "id_tokens": None if id_pos is None else int(id_pos.numel()),
+        "id_answer_distance": id_dist,
     }
 
 
