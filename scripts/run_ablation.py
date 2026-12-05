@@ -120,6 +120,21 @@ SWEEPS: dict[str, dict] = {
         # n=100 rows there and the n=200 rows here are the same configuration.
         "target_tokens": 4096,
     },
+    # Mandal 2026 (arXiv:2607.13205), our antecedent, reports a combined-vs-SnapKV
+    # margin of +0.00 on Qwen2.5-7B at B=5%, and marks the over-baseline lever
+    # absent on Qwen entirely (their Table 5, C9). We measure +0.220 at B=0.2
+    # (p=1.0e-09). Before claiming we contradict them we have to rule out the
+    # obvious confound: they report a low-budget regime and we do not. Our own
+    # Phi-3 id sweep had a floor null at B=0.1, so this is a live risk.
+    # Same 200 prompts, same arms, same precisions as model2_main -- only the
+    # budgets change, so the two files stack into one budget curve.
+    "model2_lowbudget": {
+        "question": "Does the Qwen quota-over-SnapKV gain survive at B=0.05/0.10? (reconcile vs Mandal 2026)",
+        "formats": ["json", "xml"], "n_per_format": 100,
+        "arms": ["full", "snapkv", "rc_snapkv:suppress_key", QUOTA],
+        "budgets": [0.05, 0.1], "quants": ["fp", "int4"],
+        "target_tokens": 4096,
+    },
     "quota_sweep": {
         "question": "Does the gain depend on the particular VALUE quota, or hold across it?",
         "formats": ["json", "xml"], "n_per_format": 25,
@@ -226,13 +241,13 @@ SWEEPS: dict[str, dict] = {
 ORDER = ["core", "quant", "mixed", "formats", "probe", "exposure",
          "random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
          "ctx_oracle", "ctx_probe", "probe_keyquota", "id_oracle", "id_probe",
-         "model2_main"]
+         "model2_main", "model2_lowbudget"]
 
 # Sweeps added for Review 2. They introduce arms and formats the published run
 # never had, so they must not share its results file (see the guard in main()).
 REVIEW2_SWEEPS = {"random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
                   "probe_keyquota", "ctx_oracle", "ctx_probe", "id_oracle", "id_probe",
-                  "model2_main"}
+                  "model2_main", "model2_lowbudget"}
 
 
 def sweep_config(base: EvalConfig, name: str, overrides: dict) -> EvalConfig:
