@@ -132,7 +132,7 @@ That is our paper. Two of the three are the professor's items 1 and 2.
   crisp -- quantization interaction, a second task regime where the effect survives, and the
   id-span mechanism. If we cannot deliver item 2 (real corpus), the answer thins considerably.
 
-## Mandal reconciliation -- PARTIAL 2026-12-06 (budget level ruled out; comparability NOT yet checked)
+## Mandal reconciliation -- comparability CHECKED 2026-12-06; one open risk remains (see FINDING 11)
 
 `model2_lowbudget` (`r2_qwen7b_lowbud.jsonl`, 2800 rows, n=200/cell, 80 min L4,
 no `budget_clamped` warnings) tested B=0.05/0.10 on Qwen with the same 200 prompts
@@ -192,3 +192,23 @@ currently cannot answer it.
 
 `sample_id` embeds the seed, so the new rows cannot collide with banked rows and
 all three seeds can share one results file.
+
+
+### Update after reading Mandal in full (FINDING 11)
+
+Arms correspond (their "combined" IS our quota arm, alpha_KEY=0) and both use
+parser/oracle labels, so the comparison is valid. The contradiction is with ONE
+sentence of theirs -- combined-vs-SnapKV at B=5% on Qwen, +0.00 against our +0.105 --
+not with their Table 5 C9, which is about beating the FULL CACHE and which we never
+claimed to do. Any draft text citing C9 as the thing we contradict must be struck.
+
+Two risks remain, in order of severity:
+1. Context length: theirs 16k, ours 4k. Their own role-density argument makes this
+   a plausible explanation for the whole disagreement. Item 4 is the experiment that
+   would settle it, which raises item 4's priority.
+2. Budget denominator (before or after sinks + protected window) is unstated in
+   both papers. Flag as a limitation; not settleable from their PDF.
+
+Their Table 4 withdrew one of their own single-seed effects as "a lucky draw, not a
+property". Our whole curve is seed 1234. `model2_seed777`/`model2_seed999` are now
+mandatory, not optional.

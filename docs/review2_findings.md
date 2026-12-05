@@ -1146,3 +1146,97 @@ Two consequences.
    budgets, one marginal result, three nulls. The paper must not carry this
    suggestion even as future work framed as promising; if mentioned at all, it is
    mentioned as tested and not found.
+
+---
+
+## FINDING 11 -- Mandal comparability resolved by reading the paper. One earlier framing was wrong. 2026-12-06.
+
+Source: Mandal, arXiv:2607.13205v1, 6 pages, Sec. 4-7 and Tables 3-5, read in full.
+
+### CORRECTION: C9 is not the claim we contradict.
+
+An earlier note here and in the tracking doc said Mandal's Table 5 row C9 "marks the
+over-baseline lever absent on Qwen" and treated that as the thing our Qwen result
+contradicts. That conflates two different comparisons.
+
+C9 is the **over-baseline** lever: whether the combined method exceeds the
+FULL-CACHE baseline. Their Table 3 is read against a full-cache baseline of 0.88,
+and their text says the combined method "matches or modestly exceeds the full
+cache" at higher budgets. C9 absent on Qwen means combined does not beat full cache
+on Qwen.
+
+**We never claimed to beat full cache.** Our quotas reach 0.605 against a full-cache
+0.660 at B=0.2, and 0.140 against 0.660 at B=0.05. We are below full cache
+everywhere. So we do not contradict C9 at all, and any draft sentence saying we do
+must be struck.
+
+### What we DO contradict, stated exactly.
+
+Their Sec. 5: "the low-budget combined-vs-SnapKV gain at B=5% makes it concrete:
++0.36 (Llama), +0.24 (Mistral), **+0.00 (Qwen)**."
+
+That is combined-vs-SnapKV at B=5% on Qwen -- the same contrast, the same budget,
+the same baseline as ours. They measure +0.00. We measure **+0.105 EM** (21-0
+discordant, p=9.5e-07). This single sentence is the contradiction. It is narrower
+than "the lever is absent on Qwen" and it is the only version the data supports.
+
+### The three comparability questions, answered.
+
+**(a) Is their "combined" arm quota-like or reweighting-like? QUOTA-LIKE -- it is
+our arm.** Table 3's header is "Combined SnapKV x role-conditional (no-key,
+alpha_KEY=0)", and their conclusion describes "a role-conditional allocator that
+fits on any score under a single tuned hyperparameter (three role weights fixed by
+the diagnosis)". alpha_r is a per-role budget fraction, and alpha_KEY=0 is exactly
+what our `rc_quota:paper_no_key` was built to replicate. The arms correspond.
+Consequence: the contradiction does NOT narrow to "quotas specifically" as I
+speculated -- their combined is the quota arm, so it is a head-to-head
+disagreement on the same mechanism.
+
+**(b) Oracle or probe? ORACLE-EQUIVALENT.** Sec. 6: role labels are "supplied by a
+structural parser in every experiment above"; the probe is introduced only as a
+deployment study. A parser on synthetic JSON is ground truth, equivalent to our
+oracle. Comparable.
+
+**(c) Same budget denominator? UNRESOLVED, and now the main open risk.** Neither
+their text nor ours states whether B is measured before or after the protected
+window and sinks are reserved. Our config raises the budget to sinks + protected
+window when smaller. If their B=5% is a different denominator, part of the
+discrepancy is definitional. This must be flagged as a limitation; it cannot be
+settled from the PDF.
+
+### A LARGER setup difference, which may be the real explanation.
+
+**Context length: theirs is 16k, ours is 4k.** They run `synthetic_json` at ctx 16k,
+n=50, 4 seeds. We run json+xml at 4096 tokens, n=200, 1 seed. Their own
+"Role-density boundary" paragraph argues the policy gain is bounded by role density
+and shows it vanishing on a low-density corpus. Schema density and absolute token
+counts differ substantially between 16k and 4k prompts. A reviewer will raise this
+before anything else, and we cannot currently rule it out -- item 4 (8k/16k via
+window-only scoring) is exactly the experiment that would.
+
+Honest framing for the paper: we measure a quota-over-SnapKV gain on Qwen2.5-7B at
+B=5% where the antecedent reports none, at a shorter context and a different format
+mix. We should present this as a context- and corpus-dependent boundary on their
+negative result, not as a refutation.
+
+### THEIR TABLE 4 IS A DIRECT WARNING ABOUT OUR SINGLE SEED.
+
+Table 4 is a multi-seed robustness check of their own headline over-baseline margin.
+Seed 0 gives +0.10 at B=0.30; seeds 1, 2, 3 give -0.02, 0.00, -0.04. Pooled: mean
++0.01, 95% CI [-0.03, +0.07], McNemar p~0.80. Their verdict, in their words, is that
+the seed-0 pattern is "a lucky draw, not a property".
+
+The antecedent published a case where a clean single-seed effect in this exact
+setting evaporated across seeds. Our entire Qwen curve is seed 1234. This elevates
+`model2_seed777` / `model2_seed999` from good practice to mandatory: without them we
+are vulnerable to precisely the failure the antecedent documented. If our effect is
+real it will survive -- the 21-0 margin is far larger than the fragile +0.10 they
+withdrew -- but it has to be shown, not assumed.
+
+### Confirmed still ours.
+
+Their stated limitations include "fp16-only runs", and their conclusion names
+"extending to 4-bit KV quantization, and validating on real schema-dense corpora
+(RAG, API logs, LongBench-style table QA)" as future work. Our INT4/INT2 interaction
+(FINDING 9, 10 and the addendum) and item 2 remain genuinely new. Their probe
+timing, 0.04 s/prompt vs 1.94 s for the parser, is citable for item 7.
