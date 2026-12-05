@@ -128,6 +128,32 @@ SWEEPS: dict[str, dict] = {
     # Phi-3 id sweep had a floor null at B=0.1, so this is a live risk.
     # Same 200 prompts, same arms, same precisions as model2_main -- only the
     # budgets change, so the two files stack into one budget curve.
+    # Replication seeds for the Qwen budget curve. Every sweep in this project
+    # used seed 1234, so every p-value we report -- including the 21-0 quota-vs-
+    # SnapKV result at B=0.05 -- is conditional on one prompt draw. These two
+    # sweeps re-draw the prompts and repeat the whole curve, taking n=200 -> n=600
+    # per cell. `seed` is an EvalConfig field and sweep_config() setattr's every
+    # spec key onto the config, so no plumbing change is needed. sample_id embeds
+    # the seed (json-t4096-s777-0), so new rows cannot collide with banked ones
+    # and all three seeds can share one results file.
+    # Budgets are the union of model2_main and model2_lowbudget so one sweep per
+    # seed reproduces the entire curve.
+    "model2_seed777": {
+        "question": "Seed replication 1/2: whole Qwen budget curve at seed 777 (n=200 -> 600)",
+        "formats": ["json", "xml"], "n_per_format": 100,
+        "arms": ["full", "snapkv", "rc_snapkv:suppress_key", QUOTA],
+        "budgets": [0.05, 0.1, 0.2, 0.3], "quants": ["fp", "int4"],
+        "target_tokens": 4096,
+        "seed": 777,
+    },
+    "model2_seed999": {
+        "question": "Seed replication 2/2: whole Qwen budget curve at seed 999 (n=200 -> 600)",
+        "formats": ["json", "xml"], "n_per_format": 100,
+        "arms": ["full", "snapkv", "rc_snapkv:suppress_key", QUOTA],
+        "budgets": [0.05, 0.1, 0.2, 0.3], "quants": ["fp", "int4"],
+        "target_tokens": 4096,
+        "seed": 999,
+    },
     "model2_lowbudget": {
         "question": "Does the Qwen quota-over-SnapKV gain survive at B=0.05/0.10? (reconcile vs Mandal 2026)",
         "formats": ["json", "xml"], "n_per_format": 100,
@@ -241,13 +267,13 @@ SWEEPS: dict[str, dict] = {
 ORDER = ["core", "quant", "mixed", "formats", "probe", "exposure",
          "random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
          "ctx_oracle", "ctx_probe", "probe_keyquota", "id_oracle", "id_probe",
-         "model2_main", "model2_lowbudget"]
+         "model2_main", "model2_lowbudget", "model2_seed777", "model2_seed999"]
 
 # Sweeps added for Review 2. They introduce arms and formats the published run
 # never had, so they must not share its results file (see the guard in main()).
 REVIEW2_SWEEPS = {"random", "quota_sweep", "quant_formats", "sentence_kv_control", "probe_wide",
                   "probe_keyquota", "ctx_oracle", "ctx_probe", "id_oracle", "id_probe",
-                  "model2_main", "model2_lowbudget"}
+                  "model2_main", "model2_lowbudget", "model2_seed777", "model2_seed999"}
 
 
 def sweep_config(base: EvalConfig, name: str, overrides: dict) -> EvalConfig:

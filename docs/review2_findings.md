@@ -855,3 +855,294 @@ specified, including the budget-0.1 null. Caveat 2 (why the probe drops the id)
 remains open and unmeasured; the flat probe id retention across budgets
 (0.158 / 0.251 / 0.305 matched) hints at a label-assignment floor rather than a
 capacity effect, which is a hypothesis to test, not a finding.
+
+---
+
+## FINDING 9 — The quota-over-multiplier advantage replicates on Qwen2.5-7B at n=200, and is budget-dependent
+
+Source: `r2_qwen7b_main.jsonl`, sweep `model2_main`, run 2026-12-04 (83 min, L4).
+Qwen2.5-7B-Instruct, T=4096, json+xml, n=200 per cell, 2800 rows.
+Arms: `full` / `snapkv` / `rc_snapkv:suppress_key` (role multipliers) / `rc_quota:paper_no_key` (role quotas).
+Budgets 0.2 and 0.3, quants fp16 and INT4. This is the professor's item 1 as worded, term for term.
+
+Instrumentation gate: fp `full` arm `needle_retention_mean` = 1.000 on all 200 prompts.
+
+### Accuracy (`contains`)
+
+| budget | quant | full | SnapKV | Multipliers | Quotas | compression |
+|---|---|---|---|---|---|---|
+| 0.2 | fp16 | 0.660 | 0.390 | 0.470 | **0.610** | 5.00x |
+| 0.3 | fp16 | 0.660 | 0.495 | 0.585 | **0.640** | 3.33x |
+| 0.2 | INT4 | 0.630 | 0.370 | 0.420 | **0.625** | 14.97x |
+| 0.3 | INT4 | 0.630 | 0.475 | 0.580 | **0.635** | 10.35x |
+
+Ordering is monotone (SnapKV < multipliers < quotas) in all four cells.
+
+### Paired exact tests (McNemar, two-sided sign test on discordant pairs, n=200 paired prompts)
+
+vs SnapKV:
+
+| quant | budget | arm | win | lose | p |
+|---|---|---|---|---|---|
+| fp | 0.2 | multipliers | 22 | 6 | 3.7e-03 |
+| fp | 0.2 | quotas | 50 | 6 | 1.0e-09 |
+| fp | 0.3 | multipliers | 27 | 9 | 3.9e-03 |
+| fp | 0.3 | quotas | 36 | 7 | 9.0e-06 |
+| int4 | 0.2 | multipliers | 18 | 8 | 7.6e-02 |
+| int4 | 0.2 | quotas | 57 | 6 | 1.6e-11 |
+| int4 | 0.3 | multipliers | 28 | 7 | 5.1e-04 |
+| int4 | 0.3 | quotas | 41 | 9 | 5.6e-06 |
+
+Quotas vs multipliers directly -- the contrast the novelty claim rests on:
+
+| quant | budget | quota win | mult win | p |
+|---|---|---|---|---|
+| fp | 0.2 | 34 | 6 | 8.4e-06 |
+| fp | 0.3 | 17 | 6 | 3.5e-02 |
+| int4 | 0.2 | 45 | 4 | 8.2e-10 |
+| int4 | 0.3 | 19 | 8 | 5.2e-02 |
+
+### What this establishes
+
+1. **Budget reservation beats score reweighting, and the margin is budget-dependent.** At 20% the contrast is decisive (p=8.4e-06 fp, 8.2e-10 int4). At 30% it is marginal (p=0.035 fp, 0.052 int4) and **does not survive Bonferroni correction across the four contrasts** (threshold 0.0125); the correction must be stated. The honest statement is that reservation matters most when budget is scarce, which is the regime that motivates the work -- not that it dominates everywhere.
+2. **INT4 operates on an unchanged kept set, and is within noise for quotas.** VERIFIED 2026-12-05 (Cell 13). `kept_tokens` and `needle_retention_mean` are identical between fp and INT4 on **200/200 prompts in all six arm-budget cells** -- quantization cannot alter which tokens are kept, confirming the Week-4 design analysis. An earlier draft of this finding claimed that reweighted scores 'degrade with quantized keys'; that was wrong and is withdrawn.
+   Within-arm paired fp-vs-INT4 tests: quotas p=0.581 (b=0.2) and p=1.000 (b=0.3) -- **flat across precision, as claimed**. Multipliers p=0.052 (16 fp-only vs 6 INT4-only) at b=0.2 and p=1.000 at b=0.3. SnapKV p=0.424 / 0.388. Interaction test (does INT4 widen the quota-minus-multiplier gap?): b=0.2 gap_grew 21 vs shrank 9, **p=0.043**; b=0.3 8 vs 8, **p=1.000**.
+   **Supportable claim: INT4 costs quotas nothing.** The suggestion that it specifically penalises multipliers rests on one marginal p=0.043 at one budget with an exact null at the other, and does not survive correction for the two interaction tests. It goes in the paper as a direction for future work, not as a result.
+3. **Near-lossless at ~15x, WITH ORACLE ROLES.** INT4 + 20% quotas reaches 0.625 against the INT4 full-cache baseline of 0.630, at 14.97x. This number may never appear unqualified -- every row is `role_source='oracle'`, and FINDING 7 shows the deployable probe drops the gain below SnapKV. Any abstract sentence must carry 'with oracle roles'.
+
+### What this does NOT establish
+
+1. **Oracle roles.** `role_source='oracle'` on every row. FINDING 7's probe penalty is not re-measured here and must be assumed to apply.
+2. **Not cross-model comparable.** The Qwen full-cache baseline is 0.660 (fp) / 0.630 (INT4) against Phi-3's higher baseline, so these are absolute accuracies on a harder-for-this-model configuration. The claim is that the ordering replicates, not that the effect size transfers.
+3. **Two formats only** (json, xml). Density effects are carried by the Phi-3 8-format sweeps.
+
+### Item 7 (overhead) -- PARTIAL, most columns are NOT per-arm
+
+Same file, fp arms, means over 200 prompts:
+
+| arm | budget | compress_s | decode tok/s | peak_MB | prefill_peak_MB |
+|---|---|---|---|---|---|
+| full | 1.00 | 0.0081 | 13.26 | 15319 | 19591 |
+| snapkv | 0.20 | 0.0303 | 15.77 | 14908 | 19591 |
+| multipliers | 0.20 | 0.0271 | 15.77 | 14908 | 19591 |
+| quotas | 0.20 | 0.0435 | 15.77 | 14908 | 19591 |
+| snapkv | 0.30 | 0.0233 | 15.58 | 14979 | 19591 |
+| multipliers | 0.30 | 0.0270 | 15.58 | 14979 | 19591 |
+| quotas | 0.30 | 0.0434 | 15.58 | 14979 | 19591 |
+
+- **Quota allocation costs ~13 ms over SnapKV** (0.0435 vs 0.0303 s), a one-time cost against a 3.70 s prefill: ~0.4%.
+- **Decode timing IS per-arm; memory is NOT.** Cell 13, exact per-row equality across the three compressed arms: `decode_seconds` 0/200 identical, `decode_tokens_per_second` 0/200, `compress_seconds` 0/200 -- all genuinely per-arm. But `peak_memory_mb` and `prefill_peak_memory_mb` are **200/200 byte-identical**, i.e. process-level and shared; they must be dropped from any per-arm table. The identical decode *means* (15.77 tok/s at b=0.2 for all three arms) are expected rather than suspicious: decode throughput is governed by kept-cache size, which is equal across arms by construction, so the arms differ only in which tokens are kept. The 13.26 -> 15.77 tok/s full-vs-compressed gain (+19%) stands.
+- **`prefill_seconds` is identical (3.698 s) across all arms** because the prefill is computed once per prompt and shared between arms. It is therefore NOT per-arm attributable in this file and must not be reported as if it were.
+- **Peak memory barely moves** (15319 -> 14908 MB, -2.7%) *even at 14.97x KV compression*, because at 7B/4K the weights (~15.2 GB) dominate and the KV cache is only ~0.24 GB. The compression shows up in `kv_bytes`, not in process peak RAM at this context length. This is a real limitation to state plainly: the memory benefit materialises at long context or large batch, neither of which we can run on a 24 GB L4 under eager attention.
+- **All timings are under eager attention**, mandatory because SnapKV-style scoring needs materialised attention probabilities. This inflates prefill for every arm including `full`, so inter-arm ratios are meaningful and absolute latency is not deployment-representative. The table must say so.
+- **`probe_seconds` is null throughout** -- this sweep is oracle-labelled. The probe's cost must be read off the Phi-3 `id_probe` rows where `role_source='probe'`.
+
+---
+
+## FINDING 10 -- The Qwen quota-over-SnapKV gain survives at Mandal's own budget (B=0.05). Verified 2026-12-06.
+
+Run: `r2_qwen7b_lowbud.jsonl`, sweep `model2_lowbudget`, 2026-12-05, 80 min on L4,
+2800 rows, n=200/cell, gate `fp full needle_ret = 1.000`. No `budget_clamped`
+warnings anywhere in the log, so the B=0.05 cell tests what it claims to: the kept
+budget is not silently floored by the protected window.
+
+### Why this run existed
+
+Mandal 2026 (arXiv:2607.13205), our antecedent, reports a combined-vs-SnapKV margin
+of +0.00 on Qwen2.5-7B at B=5% and marks the over-baseline lever absent on Qwen
+entirely (their Table 5, C9). Our `model2_main` measured +0.220 at B=0.2. Before
+claiming a contradiction we had to rule out the obvious confound -- that they report
+a low-budget regime and we did not. Our own Phi-3 `id` sweep had a floor null at
+B=0.1, so the risk was live.
+
+### The budget curve (EM, fp16, n=200/cell)
+
+| budget | SnapKV | Multipliers | Quotas | quota - snapkv | compression |
+|---|---|---|---|---|---|
+| 0.05 | 0.035 | 0.075 | 0.140 | +0.105 | 19.95x |
+| 0.10 | 0.160 | 0.245 | 0.400 | **+0.240** | 9.99x |
+| 0.20 | 0.370 | 0.455 | 0.605 | **+0.235** | 5.00x |
+| 0.30 | 0.485 | 0.580 | 0.640 | +0.155 | 3.33x |
+
+(0.20 and 0.30 are from `model2_main`; same 200 prompts, same arms, same precisions,
+so the two files stack into one curve.)
+
+METRIC-CONSISTENCY CHECK, 2026-12-06. An earlier draft of this table stacked `em`
+at B=0.05/0.10 against `contains` at B=0.20/0.30, because the `model2_main` summary
+table did not label which column it printed. Re-read from the raw rows: the B=0.20/
+0.30 `contains` values are 0.390/0.470/0.610 and 0.495/0.585/0.640, whereas the `em`
+values are those above. The table is now `em` throughout. Every curve and figure in
+the paper must state its metric; the two differ by up to 0.02 per cell, which is
+enough to distort the shape of the curve.
+
+SHAPE, corrected. On consistent `em` the margin is 0.105 / 0.240 / 0.235 / 0.155 --
+a PLATEAU across B=0.10-0.20, not a peak at B=0.10 as the mixed-metric draft said.
+Still non-monotone, still falling at both ends (floor effect at 0.05 where absolute
+accuracy is 0.140 against a full-cache 0.660; ceiling effect at 0.30 where SnapKV
+already keeps most of what matters).
+
+### Paired tests, exact two-sided sign test on discordant pairs
+
+Bonferroni across the full curve: 4 budgets x 2 precisions x 3 contrasts = 24 tests,
+threshold 0.05/24 = **0.0021**. Stating the correction is mandatory.
+
+EM, quotas vs SnapKV:
+- fp  b=0.05: win 21, lose 0, p = 9.54e-07  -- CLEARS
+- fp  b=0.10: win 49, lose 1, p = 9.06e-14  -- CLEARS
+- int4 b=0.05: win 21, lose 1, p = 1.10e-05 -- CLEARS
+- int4 b=0.10: win 47, lose 4, p = 2.42e-10 -- CLEARS
+
+EM, quotas vs multipliers:
+- fp  b=0.05: win 17, lose 4, p = 0.0072   -- does NOT clear 0.0021
+- fp  b=0.10: win 36, lose 5, p = 7.84e-07 -- CLEARS
+- int4 b=0.05: win 16, lose 3, p = 0.00443 -- does NOT clear
+- int4 b=0.10: win 32, lose 4, p = 1.94e-06 -- CLEARS
+
+EM, multipliers vs SnapKV:
+- fp  b=0.05: win 10, lose 2, p = 0.0386   -- does NOT clear
+- fp  b=0.10: win 20, lose 3, p = 0.000488 -- CLEARS
+- int4 b=0.05: win 8, lose 1, p = 0.0391   -- does NOT clear
+- int4 b=0.10: win 21, lose 6, p = 0.00592 -- does NOT clear
+
+The `contains` metric agrees with `em` throughout (largest divergence: fp b=0.05
+multipliers-vs-SnapKV, p=0.065 vs 0.039 -- both non-clearing either way). The
+conclusions do not depend on which of the two metrics is reported.
+
+### Claim 1 -- The budget-regime confound is ruled out, and the effect is
+### budget-dependent but does not vanish.
+
+The ordering SnapKV < multipliers < quotas holds at B=0.05 and B=0.10, so Mandal's
++0.00 at B=5% is NOT explained by us having tested an easier regime. At B=0.05 the
+quota-over-SnapKV discordance is 21-0 in fp16 -- perfectly one-sided -- at
+p=9.5e-07, far inside the corrected threshold.
+
+But the margin is genuinely budget-dependent: +0.105 at 0.05, +0.240 at 0.10,
++0.235 at 0.20, +0.155 at 0.30 (all `em`). The curve is NON-MONOTONE, forming a plateau across
+B=0.10-0.20 and falling at both ends. The fall at the low end is the floor effect (absolute
+accuracy is 0.140 against a full-cache 0.660, so there is little headroom); the fall
+at the high end is the ceiling effect (at B=0.3 SnapKV already keeps most of what
+matters). This is a better story than a flat claim and it is the one the data
+supports. The paper must plot the curve, not quote a single budget.
+
+### Claim 2 -- Quotas beat SnapKV everywhere on the curve; quotas beat multipliers
+### only above B=0.05.
+
+Quotas-vs-SnapKV clears Bonferroni in all eight budget-precision cells. Quotas-vs-
+multipliers clears at B=0.10 and B=0.20 (both precisions; B=0.20 p=8.4e-06 fp,
+8.2e-10 int4, from `model2_main`) but NOT at B=0.05 (p=0.0072 / 0.0044) and NOT at B=0.30
+(p=0.035 / 0.052). So the specific advantage of budget RESERVATION over score
+REWEIGHTING is real but confined to the middle of the budget range. At the extremes
+the quota-vs-multiplier difference is NOT SIGNIFICANT AFTER CORRECTION -- which is
+not the same as absent, and must not be written as "indistinguishable"; 17-4 is a
+real imbalance that this n cannot resolve.
+
+CORRECTION to an earlier draft of this finding, which claimed "role-awareness beats
+role-blindness everywhere tested" and that at the extremes "both still beat SnapKV".
+That is FALSE under our own threshold. Multipliers vs SnapKV fails 0.0021 in most
+cells: B=0.05 p=0.039/0.039, B=0.10 int4 p=0.0059, B=0.20 p=0.0037/0.076,
+B=0.30 fp p=0.0039. Only the QUOTA arm beats SnapKV in every cell on the curve.
+Supportable claim: budget reservation beats role-blind eviction at every budget and
+precision tested; score reweighting beats it reliably only at B=0.10 in fp16.
+
+### Claim 3 -- Third independent confirmation that quantization cannot change the
+### kept set.
+
+`needle_ret` is byte-identical fp vs INT4 in all six compressed cells
+(0.213/0.213, 0.361/0.361, 0.250/0.250, 0.427/0.427, 0.348/0.348, 0.565/0.565).
+This now holds on three separate runs. INT4 at B=0.05 delivers 35.8x compression at
+an EM cost of 0.010 against fp16 (0.140 -> 0.130, within noise). Consistent with
+FINDING 9 Claim 2: INT4 costs quotas nothing.
+
+### Mechanism -- what key_over_v does and does not show
+
+`key_over_v` at B=0.05: SnapKV 1.496, multipliers 0.001, quotas 0.000. The SnapKV
+figure is informative: at a brutal budget a role-blind scorer spends half again its
+proportional share on KEY tokens, schema scaffolding the answer does not need. That
+is the defect both role-aware arms correct.
+
+It is NOT the mechanism that separates our two role-aware arms, and an earlier draft
+of this finding wrongly called it "the entire effect". Multipliers sit at 0.001 and
+quotas at 0.000 -- effectively identical -- yet quotas beat multipliers 36-5 at
+B=0.10 (p=7.8e-07). Suppressing KEY therefore cannot explain the gap. What separates
+them is that quotas RESERVE budget for VALUE tokens while multipliers only
+down-weight KEY and let the freed budget go wherever the raw scores point. This
+matches the project's standing mechanism finding: the lever is budget share, not
+per-token bias. Note also that `key_over_v = 0` is true BY CONSTRUCTION for
+`paper_no_key` (alpha_KEY = 0); it confirms the arm is implemented as specified and
+is not independent evidence of anything.
+
+### MANDATORY CAVEATS -- these do not weaken with better p-values
+
+1. **ORACLE ROLES.** Every number here uses ground-truth role labels. FINDING 7
+   measured a 94.7%-F1 probe collapsing the Phi-3 gain from 0.70 to 0.055, below
+   SnapKV. Mandal's Sec. 6 reports the same collapse (18-32 EM points, 0.98->0.66,
+   at 0.9952 probe accuracy). No sentence in the abstract or conclusion may state
+   these margins without "with oracle roles" attached. The contradiction with
+   Mandal is a contradiction about the ORACLE ceiling on Qwen, not about a
+   deployable system.
+2. **The contradiction is now claimable, and it is the most attackable sentence in
+   the paper.** We did the one check that could have killed it and it survived.
+   A reviewer who knows Mandal will still press on prompt construction, the needle
+   task, and the role labeler -- all of which differ from theirs. State the
+   difference in setup plainly rather than implying their result is wrong.
+3. Single seed (1234) for prompt generation, as with every other sweep.
+
+
+---
+
+## CORRECTION FAMILY -- declared once, 2026-12-06. Supersedes the threshold stated in FINDING 9.
+
+FINDING 9 corrected across 4 contrasts (threshold 0.0125). FINDING 10 corrected
+across 24 (threshold 0.0021). Two different families in one paper is indefensible,
+and choosing the family after seeing the results is worse. Fixing it in the
+conservative direction:
+
+**The family is the whole Qwen budget curve: 4 budgets x 2 precisions x 3 contrasts
+= 24 tests, threshold 0.05/24 = 0.0021.** Every Qwen significance statement in the
+paper is judged against 0.0021.
+
+Consequence for FINDING 9, which must be re-labelled: its fp multipliers-vs-SnapKV
+results at B=0.20 (p=0.0037) and B=0.30 (p=0.0039) NO LONGER CLEAR. Its
+quotas-vs-SnapKV results (1.0e-09, 9.0e-06, 1.6e-11, 5.6e-06) and its
+quotas-vs-multipliers results at B=0.20 (8.4e-06 fp, 8.2e-10 int4) still clear.
+Its quotas-vs-multipliers results at B=0.30 (0.035 fp, 0.052 int4) did not clear
+under either family.
+
+Net effect across both findings: the QUOTA arm's advantage over SnapKV is the only
+claim that survives correction in every cell. Everything else is budget-dependent
+and must be reported as such.
+
+
+---
+
+## FINDING 10 ADDENDUM -- INT4 is free at low budgets too, and the interaction is null. Verified 2026-12-06.
+
+Within-arm paired fp -> INT4 (exact sign test on discordant pairs, `em`, n=200):
+
+| budget | arm | fp-only | int4-only | p |
+|---|---|---|---|---|
+| 0.05 | snapkv | 2 | 1 | 1.000 |
+| 0.05 | multipliers | 4 | 2 | 0.688 |
+| 0.05 | quotas | 4 | 2 | 0.688 |
+| 0.10 | snapkv | 3 | 4 | 1.000 |
+| 0.10 | multipliers | 4 | 3 | 1.000 |
+| 0.10 | quotas | 8 | 4 | 0.388 |
+
+Interaction (does INT4 cost multipliers more than quotas, per prompt?):
+- b=0.05: mult-hurt-more 6, quota-hurt-more 6, p = 1.000
+- b=0.10: mult-hurt-more 7, quota-hurt-more 9, p = 0.804
+
+Two consequences.
+
+1. **"INT4 is within noise" is now TESTED, not asserted.** The 0.140 -> 0.130 drop
+   for quotas at B=0.05 is 4 prompts one way and 2 the other (p=0.688). No arm at
+   either budget shows a significant precision effect. INT4 buys 35.8x compression
+   at B=0.05 and 25.2x at B=0.10 for no measurable accuracy cost.
+
+2. **The retracted claim stays retracted, and is now dead.** FINDING 9 withdrew the
+   suggestion that reweighted scores "degrade with quantized keys", noting it rested
+   on a single marginal p=0.043 at B=0.20 with an exact null at B=0.30. The
+   interaction is now null at B=0.05 (p=1.000) and B=0.10 (p=0.804) as well. Four
+   budgets, one marginal result, three nulls. The paper must not carry this
+   suggestion even as future work framed as promising; if mentioned at all, it is
+   mentioned as tested and not found.

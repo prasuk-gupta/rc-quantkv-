@@ -1,0 +1,194 @@
+# Review 2 tracking -- keyed to the professor's 12-point email
+
+Source: his email after our 30 Nov resubmission. This supersedes the inferred
+item list used earlier in `review2_findings.md`; where that file says "Item N",
+it means the OLD inferred numbering, not these numbers. His closing instruction:
+"Do not spend the next revision mainly on rewriting. Concentrate on the missing
+experiments." Review 1 (24 points) remains the long-form version; its priority 7
+and this email's 1-7 agree.
+
+STATUS KEY: DONE = verified in a file I have opened this round.
+UNVERIFIED = a file exists on Drive whose name suggests coverage, not yet opened.
+PARTIAL = covered in part, gap named. OPEN = not started.
+
+| # | His ask (condensed) | Status | What exists / what is missing |
+|---|---|---|---|
+| 1 | 2nd serious LLM (Llama-3.1-8B **or** Qwen2.5-7B), SnapKV vs multipliers vs quotas, 20%+30%, fp16+INT4 | UNVERIFIED | `r2_qwen7b_T1800.jsonl`, `r2_qwen7b_T4096.jsonl`. Qwen2.5-7B satisfies the "or", so Llama is NOT required. Must confirm a multiplier arm is present at both budgets in both precisions at n>=200. |
+| 2 | Public benchmark: InfiniteBench kv_retrieval or RULER | OPEN | The single largest acceptance risk. Nothing run. |
+| 3 | n >= 200-500 on principal comparisons | PARTIAL | n=200 on the review-2 sweeps; the paper's headline tables are still n=50. The draft tables must be regenerated from the n=200 rows. |
+| 4 | Long context 4K / 8K / 16K+ | PARTIAL | 4K banked (`r2_qwen7b_T4096`). 8K+ blocked by eager attention memory -> needs window-only scoring. |
+| 5 | Probe: VALUE-span recall, complete-answer-span recall, span F1, tune decision margin; show whether better VALUE recall -> better accuracy | PARTIAL | **FINDING 8 answers the mechanism**: the probe evicts the queried record id preferentially (d_id +0.404 matched vs d_value only +0.037). The named metrics and the margin sweep are OPEN. |
+| 6 | Re-run attention bias, preserve raw outputs/seeds/configs/scripts; regenerate the table automatically | UNVERIFIED | `r2_bias_phi3.json` exists. Must confirm it holds per-format raw stats + seeds + config AND that `tab_bias.tex` is script-generated, not transcribed. |
+| 7 | **PARTIAL -- latency DONE, memory OPEN** | Verified per-arm (Cell 13, 0/200 identical): `compress_seconds` (quota allocation ~13 ms, ~0.4% of a 3.70 s prefill), `decode_seconds`, `decode_tokens_per_second` (+19% full->compressed). Verified shared and unusable per-arm (200/200 identical): `peak_memory_mb`, `prefill_peak_memory_mb`, `prefill_seconds`. Remaining: a real peak-memory measurement (separate process per arm), probe latency from the Phi-3 `id_probe` rows, and the eager-attention disclosure. |
+| 8 | Quota sensitivity: sweep qVALUE 0.5-0.9, report accuracy AND retention | UNVERIFIED | `r2_quota_sweep.jsonl`. Must confirm it varies qVALUE, not only alpha_KEY. |
+| 9 | Random eviction as a formal baseline in the main table | UNVERIFIED | `r2_random.jsonl`. Must confirm same n/budgets as the main table and >1 seed. |
+| 10 | INT4 across all 8 formats | UNVERIFIED | `r2_quant_formats.jsonl`. Must confirm all 8 under INT4. |
+| 11 | Prose / unstructured negative control | PARTIAL | `r2_sentence_kv.jsonl` measures 0.150 delimiter density -- a low-density STRUCTURED control, not prose. A real zero-markup set is OPEN. Must be shown by equivalence (TOST with a pre-stated margin), not by p>0.05. |
+| 12 | Novelty table vs Ada-KV, PyramidKV, GraceKV, MemDecay, SepLLM, KVP | OPEN | Local `Papers/2607.13205v1.pdf` is the antecedent (structural-role bias). `Papers/2605.09490v1.pdf` = semantics-aware memory hierarchy. GraceKV and MemDecay are NOT local and their IDs need verifying at fetch time. |
+
+## VERIFIED STATUS after opening every r2 file (2026-12-04)
+
+| # | Verdict | Evidence |
+|---|---|---|
+| 1 | **DONE** | `r2_qwen7b_main.jsonl`, sweep `model2_main`, run 2026-12-04, 83 min on an L4. Qwen2.5-7B-Instruct, T=4096, json+xml, **n=200/cell**, arms full / snapkv / `rc_snapkv:suppress_key` (multipliers) / `rc_quota:paper_no_key`, budgets 0.2 and 0.3, **fp16 and INT4** -- his wording satisfied term for term. Instrumentation gate: fp `full` needle_ret = 1.000. Monotone ordering at every cell: snapkv < multipliers < quotas. |
+| 2 | **OPEN** | Nothing. The single largest acceptance risk. |
+| 3 | **DONE on the principal comparison** | Phi-3 review-2 sweeps n=200-300/cell; Qwen now n=200/cell via `model2_main`. The older n=50 (T1800) and n=100 (T4096) Qwen files remain as secondary context only. Remaining: regenerate the draft's headline tables from the n=200 rows. |
+| 4 | **PARTIAL** | 4K banked with int4+int2. 8K/16K open; blocked by eager attention memory. |
+| 5 | **PARTIAL** | FINDING 8 gives the mechanism. Named metrics (VALUE-span recall, complete-answer-span recall, span F1, % perfect spans) and the margin sweep: OPEN. |
+| 6 | **PARTIAL -- one line from done** | `r2_bias_phi3.json` HAS `config`, `per_layer`, `per_sample_spread`, `token_role_counts`, `summary`. But `paper/tab_bias.tex` is generated by `scripts/make_paper_tables.js` from **`figures/week4/numbers_phi3.json`** -- the OLD lineage. The re-run exists and the table still does not derive from it. Repoint the generator. |
+| 7 | **OPEN** | Draft states no latency/throughput is reported. |
+| 8 | **DONE** | `r2_quota_sweep`: arms `value_050/060/070/075/080/090`, n=200/cell, accuracy and retention both in rows. Caveat: 2 formats, fp only, oracle only. |
+| 9 | **DONE, one caveat** | `r2_random`: `random` arm, all 6 budgets, n=200/cell. **Single seed (1234)** -- random eviction above all others deserves >1 seed. 2 formats. |
+| 10 | **DONE** | `r2_quant_formats`: all 8 formats, fp+int4, budgets 0.2/0.3, n=480/cell. |
+| 11 | **PARTIAL** | `r2_sentence_kv` n=300, but `sentence_kv` measures 0.150 delimiter density -- a low-density STRUCTURED control. Genuine zero-markup prose: OPEN. Must be shown by equivalence (pre-stated margin, TOST), not p>0.05. |
+| 12 | **OPEN** | `Papers/2607.13205v1.pdf` = the antecedent (structural-role bias). `Papers/2605.09490v1.pdf` = semantics-aware memory hierarchy. GraceKV and MemDecay not local. |
+
+Every r2 file carries **no `run_metadata` line** (meta_lines=0) -- the provenance
+helper shipped after they were produced. New runs will have it; these will not.
+State that rather than implying uniform provenance.
+
+## Contributions cut (Review 1 #9) -- RESOLVED, no decision needed
+
+He names the four verbatim, so this was never ours to choose:
+1. Quota vs reweighting mechanism.
+2. Quotas remain useful under INT4.
+3. Benefit depends on schema density.
+4. Oracle -> learned-role analysis identifies the practical bottleneck.
+
+Contribution 4 **is** FINDING 8. Multipliers, mixed precision, the attention-bias
+replication and the other negative results become supporting results, not
+contributions.
+
+## Risks to state as limitations rather than fake
+
+- 16K+ context, and Llama specifically (gated weights; Qwen2.5-7B satisfies his "or").
+- Any item the inventory shows is thinner than his wording requires.
+
+## Reproducibility debt (Review 1 #23, and the reason item 6 exists)
+
+Every `r2_*` result lives only on Google Drive. Drive silently unmounted mid-run
+on 2026-12-04 and 1400 rows were nearly lost. These files must be in the repo
+before anything is regenerated from them. `feats_phi3.pt` (813 MB) must stay out
+-- over GitHub's limit. Review 1 #23 also wants a PUBLIC ANONYMOUS repo; the
+current remote carries the author's name and commit identity, so an anonymized
+mirror is needed at submission time, not this repo.
+
+---
+
+## Item 12 -- antecedent paper read in full, 2026-12-05
+
+`Papers/2607.13205v1.pdf` = Soumil Mandal, "Adaptive Filtering of the KV Cache: Diagnosing and
+Correcting Structural-Role Bias in LLM Inference", arXiv:2607.13205v1, 14 Jul 2026.
+
+**This is not a loose antecedent. It is the paper our method extends, and it already owns four
+things we had been treating as contributions.**
+
+| We had been calling this ours | Status in Mandal 2026 |
+|---|---|
+| Role-conditional budget quotas over SnapKV's windowed score | **Theirs.** Algorithm 1, "Role-conditional KV allocation": per-role top-ceil(alpha_r * B * n_kv) with slack redistributed from saturated buckets. Identical in structure to `rc_quota:paper_no_key`. |
+| Quotas beat score reweighting | **Theirs.** Their alpha_KEY=0 policy is exactly our `paper_no_key`; their Table 3 shows combined > SnapKV > H2O. |
+| The 6-role taxonomy (KEY/VALUE/DELIM/HEADER/PROSE/WS) | **Theirs**, Sec. 3. |
+| The linear role probe collapses the gain (our FINDING 7) | **Theirs**, Sec. 6: "swapping probe for parser labels drops downstream EM by 18-32 points (0.98 -> 0.66 at ctx 16k, B=0.30)", despite 0.9952 held-out accuracy. Our FINDING 7 **replicates** this; it does not discover it. |
+
+This confirms and sharpens what was already recorded in the prior-art note. It does not invalidate
+the project -- it relocates the novelty.
+
+**What Mandal explicitly leaves open, in their own Conclusion (Sec. 7, Limitations/future work):**
+"Adding block-context features to the probe ..., **extending to 4-bit KV quantization**, and
+**validating on real schema-dense corpora (RAG, API logs, LongBench-style table QA)** are future work."
+
+That is our paper. Two of the three are the professor's items 1 and 2.
+
+**Where our results genuinely differ from theirs, and these are the defensible contributions:**
+
+1. **The INT4/INT2 interaction.** Named future work in Mandal. We have it at n=200 on two models,
+   with the non-obvious result that quota accuracy is flat across precision (FINDING 9) **on an
+   unchanged kept set** -- quantization cannot alter which tokens are kept, so the question is
+   whether the retained-token advantage survives lossy value reconstruction. It does.
+2. **Qwen2.5-7B positive where Mandal reports none.** Their Table 5 marks claims C8 (super-additive
+   composition) and C9 (over-baseline lever) as **absent on Phi-3 and Qwen**, and their
+   combined-vs-SnapKV margin at B=5% is **+0.00 on Qwen**. We measure quota-over-SnapKV of
+   **+0.220 at B=0.2 fp (p=1.0e-09)** and **+0.255 at B=0.2 INT4 (p=1.6e-11)** on Qwen2.5-7B.
+   This is a real disagreement, not a bigger version of their result. Likely causes to state and
+   test: different budget regime (they report B=5%, we 20-30%), different task (their leaf-value
+   EM on `synthetic_json` vs our record-id needle retrieval), and ctx 4K vs 16K. **We must not
+   present this as a contradiction until we have checked the budget regime** -- at B=0.05 our own
+   Phi-3 data showed a floor null.
+3. **FINDING 8, the record-id mechanism.** Mandal diagnoses *which role* is over-retained
+   (KEY over VALUE). We find that under a learned probe the specific casualty is the **queried
+   record's id span** (d_id +0.404 matched, McNemar p=0.00018) and that this is not a generic VALUE
+   deficit (d_value only +0.037). That is a finer-grained diagnosis than theirs and is, as far as
+   this read shows, new.
+
+**Consequences for the draft, to be actioned:**
+- Contribution 4 as quoted in Review 1 #9 ("oracle -> learned-role analysis identifies the
+  practical bottleneck") must be **demoted from a contribution to a replication** of Mandal Sec. 6,
+  with FINDING 8's id-span mechanism promoted in its place.
+- The novelty table (item 12) must put Mandal first, not Ada-KV/PyramidKV, and must quote their
+  future-work sentence verbatim as the gap statement.
+- Their Sec. 6 also reports probe inference at **0.04 s/prompt vs 1.94 s for the parser** -- a
+  directly citable number for our item 7 probe-latency gap.
+- Risk to disclose: a reviewer who knows this paper will ask what is left. The answer must be
+  crisp -- quantization interaction, a second task regime where the effect survives, and the
+  id-span mechanism. If we cannot deliver item 2 (real corpus), the answer thins considerably.
+
+## Mandal reconciliation -- PARTIAL 2026-12-06 (budget level ruled out; comparability NOT yet checked)
+
+`model2_lowbudget` (`r2_qwen7b_lowbud.jsonl`, 2800 rows, n=200/cell, 80 min L4,
+no `budget_clamped` warnings) tested B=0.05/0.10 on Qwen with the same 200 prompts
+and arms as `model2_main`.
+
+Result: the quota-over-SnapKV ordering SURVIVES at Mandal's own B=5%, with a
+perfectly one-sided 21-0 discordance in fp16 (p=9.54e-07, inside the Bonferroni
+threshold of 0.0021 for 24 tests). The budget-regime confound is ruled out.
+
+Consequence for the draft: contribution 2 is NOT yet claimable. Ruling out the
+budget level answers "did we test the same regime?" but not "are we comparing the
+same thing?". Three questions must be answered from their Table 5 / C9 first:
+(a) is their "combined" arm quota-like or reweighting-like? (b) oracle roles or
+probe? (c) is their B measured against the same denominator as ours, with or
+without the protected window excluded?
+If their "combined" arm is reweighting-like, then our MULTIPLIER result at B=0.05
+(10-2, p=0.039, non-clearing) AGREES with their +0.00, and the contradiction
+narrows to quotas specifically -- a narrower but still publishable claim. Once
+answered, the claim carries three conditions -- it is an
+oracle-role result, it must be presented as a non-monotone budget CURVE peaking at
+B=0.10-0.20 rather than a single number, and the setup differences from Mandal must
+be stated plainly rather than implying their measurement is wrong.
+
+See FINDING 10 in review2_findings.md for the full tables.
+
+## GPU-type discipline -- recorded 2026-12-06
+
+All banked runs to date were on an L4 (and before that a T4 for Phi-3). No A100 run
+exists yet.
+
+Accuracy metrics (`em`, `contains`, `needle_ret`, `kept_tokens`) do not depend on
+which GPU produced them, so accuracy rows from different GPUs may be stacked into
+one curve.
+
+Item 7 telemetry (`compress_seconds`, `decode_seconds`, `peak_memory_mb`,
+`prefill_seconds`) IS GPU-specific. The banked overhead numbers -- compress 0.0435 s
+quota vs 0.0303 s snapkv, peak 15319 -> 14908 MB -- are L4 numbers. Item 7 must be
+completed entirely on the L4 and the paper must name the GPU. Do not mix an A100
+timing row into that table.
+
+Separately: the L4 OOM-retried on roughly half of all prompts (visible throughout
+the model2_main and model2_lowbudget logs). The retries change no result -- the
+allocator retries and succeeds -- but they inflate wall time, which is why 200
+prompts took 80 min. An A100 should remove them.
+
+## Seed replication -- sweeps added 2026-12-06, NOT YET RUN
+
+`model2_seed777` and `model2_seed999`: the whole Qwen budget curve
+(B=0.05/0.1/0.2/0.3, fp + int4, 4 arms) re-drawn at two further seeds, taking
+n=200 -> n=600 per cell. 5200 evals each; ~150 min per seed on L4, est. 75-90 min
+on A100.
+
+Why this is the top GPU priority: every sweep in this project used seed 1234, so
+every p-value we report -- the 21-0 result at B=0.05 included -- is conditional on
+one prompt draw. That is the most obvious question a reviewer can ask and we
+currently cannot answer it.
+
+`sample_id` embeds the seed, so the new rows cannot collide with banked rows and
+all three seeds can share one results file.
