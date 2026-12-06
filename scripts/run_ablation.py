@@ -315,6 +315,15 @@ def main() -> None:
     ap.add_argument("--allow-shared-results", action="store_true",
                     help="permit Review 2 sweeps to append to the published results file (not advised)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan and exit without loading a model")
+    # Item 4. The attention backend is fixed when the model is constructed, which
+    # happens once per invocation and before any sweep's config is applied, so it
+    # cannot be a sweep key. Window scoring recomputes attn_window at O(win*T);
+    # SDPA never builds the attention matrix, which is what makes long contexts
+    # fit. The two are independent on purpose: eager + window is the parity check.
+    ap.add_argument("--attn-backend", choices=["eager", "sdpa"], default="eager",
+                    help="attention implementation (default eager, as every banked result used)")
+    ap.add_argument("--score-mode", choices=["full", "window"], default="full",
+                    help="'window' recomputes attn_window only; h2o/vatp/rc are then refused")
     args = ap.parse_args()
 
     names = ORDER if args.sweep.strip() == "all" else [s.strip() for s in args.sweep.split(",") if s.strip()]
@@ -335,6 +344,24 @@ def main() -> None:
             parse_arm(arm, variants, quotas)
         if cfg.role_source == "probe" and not cfg.probe:
             raise SystemExit(f"sweep '{name}' needs a probe checkpoint: pass --probe")
+
+    # Window scoring produces attn_window only. Refuse colsum-based arms HERE,
+    # loudly, rather than letting them reach the scorer and fail per prompt --
+    # or worse, silently score against the wrong signal.
+    for cfg in configs.values():
+        cfg.score_mode = args.score_mode
+    if args.score_mode == "window":
+        from src.cache.role_conditional_cache import WINDOW_METHODS
+
+        allowed = set(WINDOW_METHODS) | {"full", "fixed", "random"}
+        for name, cfg in configs.items():
+            bad = sorted({a for a in cfg.arms if parse_arm(a, variants, quotas).method not in allowed})
+            if bad:
+                raise SystemExit(
+                    f"--score-mode window cannot run {bad} in sweep '{name}': those arms need "
+                    "attn_colsum, which the window path does not compute." + chr(10) +
+                    f"Allowed methods: {sorted(allowed)}"
+                )
 
     tag = base.model.split("/")[-1]
     out = args.out or f"results/ablation_{tag}.jsonl"
@@ -372,7 +399,8 @@ def main() -> None:
 
     LOG.info("loading %s", base.model)
     model, tokenizer = load_model_and_tokenizer(
-        base.model, device=base.device, dtype=base.dtype, device_map=args.device_map
+        base.model, device=base.device, dtype=base.dtype, device_map=args.device_map,
+        attn_implementation=args.attn_backend,
     )
     if args.disable_sliding_window:
         from src.eval.needle import disable_sliding_window

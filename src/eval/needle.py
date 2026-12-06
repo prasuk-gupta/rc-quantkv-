@@ -443,6 +443,10 @@ class EvalConfig:
     recent_window: int = 32
     snapkv_window: int = 32
     pool_kernel: int = 7
+    # Item 4. "full" records the whole attention matrix via AttentionRecorder and
+    # yields both attn_colsum and attn_window. "window" recomputes attn_window
+    # only, at O(win*T), so h2o/vatp/rc cannot run -- run_ablation refuses them.
+    score_mode: str = "full"
     group_size: int = 64
     residual_length: int = 32
     extra_new_tokens: int = 8
@@ -479,7 +483,7 @@ class PrefillState:
     """Everything shared by all arms of one sample (computed from T-1 tokens)."""
 
     full_cache: Any
-    attn_colsum: list[torch.Tensor]
+    attn_colsum: list[torch.Tensor] | None  # None in window score_mode
     attn_window: list[torch.Tensor]
     role_ids: torch.Tensor  # (n_cached,) roles used for scoring (oracle or probe)
     n_cached: int
@@ -560,11 +564,26 @@ def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "or
     n_cached = ids.shape[1]
     timer = ThroughputTimer(device=device.type)
     probe_layer = probe.layer_idx if (probe is not None and role_source == "probe") else None
-    with AttentionRecorder(model, probe_layer_idx=probe_layer, snapkv_window=cfg.snapkv_window) as rec:
-        timer.start()
-        out = run_with_recording(model, rec, input_ids=ids, use_cache=True, **_logits_kwargs(model))
-        seconds = timer.stop()
-        colsum, window, hidden = list(rec.attn_colsum), list(rec.attn_window), rec.probe_hidden
+    if getattr(cfg, "score_mode", "full") == "window":
+        # Window-only path: no output_attentions, so the heads x q x k matrix is
+        # never built and the prefill may run on a fused backend. attn_colsum is
+        # unavailable by construction; callers must not request arms that need it.
+        from src.models.window_scorer import WindowAttentionRecorder
+
+        with WindowAttentionRecorder(
+            model, snapkv_window=cfg.snapkv_window, probe_layer_idx=probe_layer
+        ) as wrec:
+            timer.start()
+            out = model(input_ids=ids, use_cache=True, **_logits_kwargs(model))
+            seconds = timer.stop()
+            window = wrec.scores(out.past_key_values)
+            colsum, hidden = None, wrec.probe_hidden
+    else:
+        with AttentionRecorder(model, probe_layer_idx=probe_layer, snapkv_window=cfg.snapkv_window) as rec:
+            timer.start()
+            out = run_with_recording(model, rec, input_ids=ids, use_cache=True, **_logits_kwargs(model))
+            seconds = timer.stop()
+            colsum, window, hidden = list(rec.attn_colsum), list(rec.attn_window), rec.probe_hidden
     full = out.past_key_values
     del out
 

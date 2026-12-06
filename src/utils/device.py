@@ -95,8 +95,17 @@ def load_model_and_tokenizer(
     dtype: torch.dtype | str | None = None,
     device_map: str | dict | None = None,
     max_memory: dict | None = None,
+    attn_implementation: str = "eager",
 ):
-    """Load ``AutoModelForCausalLM`` with eager attention plus a fast tokenizer.
+    """Load ``AutoModelForCausalLM`` plus a fast tokenizer.
+
+    ``attn_implementation`` defaults to ``"eager"``, which every score-based
+    policy needs on the full-matrix path and which is what every banked result
+    was produced with. ``"sdpa"`` is for window-only scoring (item 4): it never
+    materialises the attention matrix, which is the only way long contexts fit,
+    but it also changes the KV cache and the hidden states, so rows produced
+    under it are NOT comparable with eager rows and must go in their own
+    results file. ``assert_eager_attention`` is only enforced for ``"eager"``.
 
     ``device``/``dtype`` default to :func:`pick_device_and_dtype`. Returns
     ``(model, tokenizer)``; the model is in eval mode with gradients disabled.
@@ -118,7 +127,9 @@ def load_model_and_tokenizer(
     tokenizer = AutoTokenizer.from_pretrained(model_id, use_fast=True)
     if not getattr(tokenizer, "is_fast", False):
         raise ValueError(f"{model_id}: a fast tokenizer is required for offset-based role alignment")
-    kwargs = dict(torch_dtype=dtype, attn_implementation="eager", low_cpu_mem_usage=True)
+    if attn_implementation not in ("eager", "sdpa"):
+        raise ValueError(f"attn_implementation must be 'eager' or 'sdpa', got {attn_implementation!r}")
+    kwargs = dict(torch_dtype=dtype, attn_implementation=attn_implementation, low_cpu_mem_usage=True)
     if device_map is not None:
         if not device.startswith("cuda"):
             raise ValueError(f"device_map needs CUDA, got device={device!r}")
@@ -131,7 +142,8 @@ def load_model_and_tokenizer(
     model.eval()
     for p in model.parameters():
         p.requires_grad_(False)
-    assert_eager_attention(model)
+    if attn_implementation == "eager":
+        assert_eager_attention(model)
     return model, tokenizer
 
 def run_metadata(model_id: str, args, model) -> dict:
@@ -159,7 +171,17 @@ def run_metadata(model_id: str, args, model) -> dict:
         "torch": torch.__version__,
         "sliding_window_disabled": bool(getattr(args, "disable_sliding_window", False)),
         "device_map": getattr(args, "device_map", None),
+        # Item 4. Read the backend off the CONSTRUCTED model, not off args: that
+        # is what actually ran. SDPA and eager rows are not comparable, and
+        # row_key carries neither, so this is the only thing in the file that
+        # distinguishes them.
+        "attn_backend": getattr(getattr(model, "config", None), "_attn_implementation", None),
+        "score_mode": getattr(args, "score_mode", "full"),
     }
+    if getattr(args, "score_mode", "full") == "window":
+        from src.models.window_scorer import WINDOW_SCORER_CONTRACT
+
+        meta["window_scorer"] = WINDOW_SCORER_CONTRACT
     if param.device.type == "cuda":
         try:
             meta["gpu"] = torch.cuda.get_device_name(param.device)

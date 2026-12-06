@@ -393,3 +393,42 @@ def test_id_answer_joint_is_all_or_nothing_and_bounded(tok, model, variants):
         assert m["id_answer_joint"] <= m["id_retention_mean"] + 1e-9
         assert m["id_retention_min"] <= m["id_retention_mean"] + 1e-9
         assert 0.0 <= m["id_retention_mean"] <= 1.0
+
+
+# --------------------------------------------------------------------------- #
+# Item 4: window score_mode wiring
+# --------------------------------------------------------------------------- #
+@torch.no_grad()
+def test_window_score_mode_matches_full_through_prefill(tok, model, variants):
+    """score_mode='window' reaches prefill and reproduces the full path's decisions.
+
+    This is the WIRING check, distinct from tests/test_window_scorer.py which
+    tests the recompute in isolation. Both arms run under eager here, so the
+    model internals are identical and any difference is the plumbing.
+    """
+    b = build_prompt(tok, _doc("json", n_records=4))
+    full_state = prefill(model, b, _cfg())
+    win_state = prefill(model, b, _cfg(score_mode="window"))
+
+    assert full_state.attn_colsum is not None
+    assert win_state.attn_colsum is None, "window mode must not fabricate attn_colsum"
+    assert len(win_state.attn_window) == len(full_state.attn_window)
+    for i, (a, c) in enumerate(zip(full_state.attn_window, win_state.attn_window)):
+        assert torch.allclose(a, c, atol=1e-5, rtol=1e-5), f"layer {i} window scores differ"
+
+    for arm_name in ("snapkv", "rc_snapkv:suppress_key", "rc_quota:paper_no_key"):
+        arm = parse_arm(arm_name, variants)
+        a, _ = compress(full_state, b, arm, 0.3, None, _cfg())
+        c, _ = compress(win_state, b, arm, 0.3, None, _cfg(score_mode="window"))
+        assert a.kept_positions[0].tolist() == c.kept_positions[0].tolist(), (
+            f"{arm_name}: window mode kept a different set"
+        )
+
+
+@torch.no_grad()
+def test_window_score_mode_refuses_colsum_arms(tok, model, variants):
+    """An arm needing attn_colsum must fail loudly, not score against nothing."""
+    b = build_prompt(tok, _doc("json", n_records=3))
+    state = prefill(model, b, _cfg(score_mode="window"))
+    with pytest.raises((ValueError, TypeError, AttributeError)):
+        compress(state, b, parse_arm("h2o", variants), 0.3, None, _cfg(score_mode="window"))
