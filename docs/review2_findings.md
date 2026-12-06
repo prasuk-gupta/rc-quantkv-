@@ -1253,6 +1253,13 @@ timing, 0.04 s/prompt vs 1.94 s for the parser, is citable for item 7.
 
 ## FINDING 12 -- Seed replication: the quota-over-SnapKV result survives a second prompt draw. Verified 2026-12-06.
 
+> POINTER (added 2026-12-06, nothing below is edited): this is the INTERIM n=400
+> analysis. The pre-specified primary analysis is FINDING 13 at n=600, which
+> supersedes it. CLAIM 3 below (multipliers fail vs SnapKV at B=0.05) does NOT
+> survive the third seed, and the mechanism argument built on it is retracted
+> there.
+
+
 TEST DECLARED BEFORE READING RESULTS. The confirmatory test is the pooled exact
 two-sided sign test on discordant pairs at n=400 (200 prompts x 2 seeds), judged
 against the SAME family declared in the CORRECTION FAMILY section above: 4 budgets
@@ -1368,3 +1375,92 @@ Seed 777's mean `needle_ret` is identical between fp and INT4 in every compresse
 cell -- consistent with quantization not changing the kept set. NOTE: the earlier
 three confirmations were byte-identical PER ROW; this one is so far only equal in
 the cell means. Run the per-row check before citing it at the same strength.
+
+## FINDING 13 -- PRIMARY pre-specified analysis at n=600: all three contrasts clear in all eight cells. 2026-12-06.
+
+This supersedes FINDING 12 as the analysis of record. FINDING 12 is left intact
+below as what the interim n=400 data showed; one of its claims does not survive.
+
+### Why this is the primary analysis and FINDING 12 was interim
+Both seed sweeps (`model2_seed777`, `model2_seed999`) were written into
+`scripts/run_ablation.py` in commit 1d3aa71, BEFORE any seed-replication data
+existed, with the design stated in the sweep comment as "n=200 -> 600 per cell".
+So n=600 is the pre-specified primary analysis and n=400 was an unplanned interim
+look taken only because the two seeds ran sequentially on one GPU.
+
+DISCLOSE THIS IN THE PAPER. Looking at data at n=400 and again at n=600 is
+sequential analysis, and the nominal p-values are not corrected for the interim
+look. Two facts limit the damage and both are verifiable from the git history and
+the transcript:
+- No stopping rule was applied. We never considered stopping at n=400.
+- The decision to run seed 999 was NOT taken on the strength of the n=400 result.
+  It was taken because the compute budget stopped binding. The n=400 result was
+  favourable, so had we stopped there we would have stopped on a WIN -- the
+  direction that inflates error. We did not.
+The honest statement is: primary analysis n=600, pre-specified; one interim look
+at n=400 reported in FINDING 12; no stopping rule; nominal p-values uncorrected
+for the interim look. Given the effect sizes below, no plausible correction for
+one interim look changes any conclusion.
+
+### Data
+Three seeds x 200 prompts, Qwen2.5-7B-Instruct, ctx 4096, json+xml, oracle labels.
+- seed 1234: `r2_qwen7b_main.jsonl` (B=0.20/0.30) + `r2_qwen7b_lowbud.jsonl`
+  (B=0.05/0.10), L4.
+- seed 777: `r2_qwen7b_seeds.jsonl`, 5200 rows, 107 min, A100.
+- seed 999: `r2_qwen7b_seed999.jsonl`, 5200 rows, 108 min, A100.
+Separate files per seed; dedupe on (seed, quant, budget, arm, sample_id) confirms
+no overlap, n=200 per seed per cell. Metric is `em` throughout.
+Family unchanged: 4 budgets x 2 precisions x 3 contrasts = 24 tests, threshold
+0.0021. Confirmatory tests are POOLED only; per-seed counts show direction.
+
+### Result
+
+Arm ordering quota > multipliers > SnapKV holds in **24 / 24** cells
+(4 budgets x 2 precisions x 3 seeds), despite the seeds differing in difficulty:
+full-cache em is 0.660 (s1234), 0.630 (s777), 0.675 (s999).
+
+All three contrasts clear 0.0021 in **8 / 8** cells. Pooled discordant pairs:
+
+| budget | quota vs SnapKV (fp / int4) | quota vs mult (fp / int4) | mult vs SnapKV (fp / int4) |
+|---|---|---|---|
+| 0.05 | 73-2, 1.5e-19 / 69-2, 2.2e-18 | 56-11, 2.1e-08 / 52-13, 1.2e-06 | 31-5, 1.3e-05 / 33-5, 4.3e-06 |
+| 0.10 | 146-11, 3.0e-31 / 138-13, 1.5e-27 | 106-21, 7.5e-15 / 98-14, 1.1e-16 | 60-10, 8.0e-10 / 57-16, 1.5e-06 |
+| 0.20 | 131-15, 2.7e-24 / 153-11, 3.8e-33 | 97-23, 5.3e-12 / 112-16, 6.4e-19 | 60-18, 2.0e-06 / 69-23, 1.7e-06 |
+| 0.30 | 103-19, 3.8e-15 / 104-17, 2.0e-16 | 58-17, 2.2e-06 / 69-18, 3.3e-08 | 65-22, 4.3e-06 / 62-26, 1.6e-04 |
+
+CLAIM 1 (headline, unchanged and strengthened). The quota allocator beats SnapKV
+in every budget-precision cell. At B=0.05 the discordance is 73-2 (fp) and 69-2
+(int4) at ~20x and ~36x compression.
+
+CLAIM 2 (unchanged). Quotas beat multipliers in all 8 cells.
+
+CLAIM 3 -- **OVERTURNED relative to FINDING 12**. At n=400, multipliers vs SnapKV
+FAILED at B=0.05 in both precisions (fp 16-5 p=0.027; int4 19-5 p=0.0066), and
+FINDING 12 recorded that failure as a budget boundary and used it as mechanism
+evidence. Seed 999 contributes 15-0 (fp) and 14-0 (int4) at B=0.05, and the cell
+now clears: fp 31-5 p=1.3e-05, int4 33-5 p=4.3e-06. The B=0.05 boundary was an
+artifact of insufficient n, not a property.
+
+CONSEQUENCE FOR THE MECHANISM ARGUMENT. FINDING 12 argued from CLAIM 3 that
+"down-weighting KEY is not enough at the most aggressive budget while reserving
+budget for VALUE is." That argument is now DEAD -- multipliers do beat SnapKV at
+B=0.05. What survives is weaker and purely quantitative: at B=0.05 quotas beat
+SnapKV 73-2 while multipliers beat SnapKV only 31-5, and quotas beat multipliers
+head-to-head 56-11. Quotas are the stronger intervention at every budget; there
+is no budget at which multipliers alone suffice. Do not write a qualitative
+threshold claim. The reservation mechanism is still untested directly.
+
+The int4 B=0.30 mult-vs-SnapKV cell that FINDING 12 flagged as heterogeneous
+(carried by seed 1234) remains the weakest: 62-26, p=1.6e-04. It clears, but it
+is the closest to the threshold anywhere in the table.
+
+### What this does and does not settle
+SETTLED: the Qwen quota-over-SnapKV result is not a single-prompt-draw artifact.
+Three independent draws, 24/24 ordering, 8/8 pooled cells per contrast.
+NOT SETTLED, unchanged by any number of seeds:
+- 16k (Mandal) vs 4k (ours). Their role-density boundary argument still makes
+  context the leading explanation for the disagreement. Item 4 is the test.
+- Oracle labels. FINDING 2 / FINDING 8 bound what the probe delivers.
+- Budget denominator unstated in both papers (FINDING 11).
+- Do NOT compare this to Mandal's Table 4 seed spread; that table varies the
+  over-baseline margin, a different quantity (see FINDING 12 and FINDING 11).
