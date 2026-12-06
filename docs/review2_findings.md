@@ -1541,10 +1541,16 @@ What does NOT survive, stated because an earlier chat message of mine claimed
 "the ordering is intact at long context":
 * quota vs multipliers at 16k is p=0.0074 and p=0.0225. Both fail 0.0042, and
   p=0.0225 fails even a 4-test Bonferroni of 0.0125.
-* multipliers vs SnapKV was not run at 16k at all when that claim was made.
+* multipliers vs SnapKV at 16k, run afterwards to close exactly this gap, is
+  NOT significant at any matched cache: ~207 p=1.0000 (no discordant pairs),
+  ~414 p=0.2891, ~828 p=0.1797, ~1242 p=0.0703. The multiplier arm's apparent
+  lead over SnapKV in the table above (+0.000, +0.080, +0.100, +0.120) is
+  within noise at n=50. This was the missing third contrast of the 12-test
+  family and it completes it: of all 12 cells, exactly TWO survive 0.0042, and
+  both are quota-vs-SnapKV.
 So the supported statement is narrower: quotas beat SnapKV at 16k at caches of
 ~828 and ~1242 tokens. The full three-way ordering at long context is not
-established. The role-conditional result is not a short-context artefact, but
+established, and the multiplier arm is not separable from SnapKV at 16k at all. The role-conditional result is not a short-context artefact, but
 that is the whole of what these data show.
 
 ### CLAIM 2 (DOES NOT HOLD -- stated because it was our prior, and the
@@ -1588,8 +1594,22 @@ risk 1 was that the 4k/16k gap might explain our disagreement with the
 antecedent work. That explanation is NOT SUPPORTED -- not "ruled out", which is
 stronger than one seed can carry. Note also that Mandal used FRACTIONAL budgets
 at 16k, so the protocol-matched comparison against them is the fixed-fraction
-table (B=0.05: quota 0.740 vs SnapKV 0.420), not the matched-cache table; the
-fixed-fraction table is invalid for the length claim but correct for this one.
+table, not the matched-cache table; the fixed-fraction
+table is invalid for the length claim but correct for this one. Tested on that
+table (quota vs SnapKV, exact McNemar, n=50):
+
+| budget | quota | snapkv | b/c | p |
+|---|---|---|---|---|
+| 0.05 | 0.740 | 0.420 | 18/2 | 0.0004 |
+| 0.10 | 0.840 | 0.640 | 11/1 | 0.0063 |
+| 0.20 | 0.960 | 0.880 | 4/0  | 0.1250 |
+| 0.30 | 0.960 | 0.940 | 2/1  | 1.0000 |
+
+Under the same 12-test 0.0042 threshold only B=0.05 survives; B=0.10 does not.
+The two large budgets sit at the full arm's 0.980 ceiling, so they cannot
+separate arms and are not negative evidence. The protocol-matched disagreement
+with the antecedent work therefore rests on the single cell B=0.05, where it is
+large and consistent (+0.320, 18 prompts to 2).
 The budget-share mechanism of FINDING 13 remains the explanation the evidence
 supports.
 
