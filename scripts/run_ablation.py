@@ -353,7 +353,7 @@ def main() -> None:
     # fit. The two are independent on purpose: eager + window is the parity check.
     ap.add_argument("--attn-backend", choices=["eager", "sdpa"], default="eager",
                     help="attention implementation (default eager, as every banked result used)")
-    ap.add_argument("--score-mode", choices=["full", "window"], default="full",
+    ap.add_argument("--score-mode", choices=["full", "window", "none"], default="full",
                     help="'window' recomputes attn_window only; h2o/vatp/rc are then refused")
     args = ap.parse_args()
 
@@ -387,6 +387,16 @@ def main() -> None:
     # or worse, silently score against the wrong signal.
     for cfg in configs.values():
         cfg.score_mode = args.score_mode
+    if args.score_mode == "none":
+        # Scores are not computed at all, so only arms that rank nothing can run.
+        for name, cfg in configs.items():
+            bad = sorted({a for a in cfg.arms if parse_arm(a, variants, quotas).method != "full"})
+            if bad:
+                raise SystemExit(
+                    f"--score-mode none cannot run {bad} in sweep '{name}': every arm except "
+                    "'full' ranks tokens and so needs attention scores." + chr(10) +
+                    "Use --score-mode window (or full) for those."
+                )
     if args.score_mode == "window":
         from src.cache.role_conditional_cache import WINDOW_METHODS
 

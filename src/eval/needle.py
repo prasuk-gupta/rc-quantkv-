@@ -564,7 +564,24 @@ def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "or
     n_cached = ids.shape[1]
     timer = ThroughputTimer(device=device.type)
     probe_layer = probe.layer_idx if (probe is not None and role_source == "probe") else None
-    if getattr(cfg, "score_mode", "full") == "window":
+    mode = getattr(cfg, "score_mode", "full")
+    if mode == "none":
+        # No scores at all. The `full` arm evicts nothing, so it needs none, and
+        # computing them would force a backend (eager for the matrix, or the
+        # window scorer's hooks) on a run whose whole point is to vary the
+        # backend. This is what lets the FINDING 15 backend check run on models
+        # whose RoPE plumbing the window scorer does not support -- Phi-3
+        # computes cos/sin inside the attention module rather than receiving
+        # them, so the window path cannot hook it. Any arm that ranks tokens
+        # must be refused by the caller before reaching here.
+        timer.start()
+        out = model(input_ids=ids, use_cache=True, **_logits_kwargs(model))
+        seconds = timer.stop()
+        colsum = window = None
+        hidden = None
+        if probe_layer is not None:
+            raise ValueError("score_mode='none' cannot provide probe hidden states")
+    elif mode == "window":
         # Window-only path: no output_attentions, so the heads x q x k matrix is
         # never built and the prefill may run on a fused backend. attn_colsum is
         # unavailable by construction; callers must not request arms that need it.

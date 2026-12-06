@@ -173,6 +173,14 @@ class WindowAttentionRecorder:
         self.layers = self.base.layers
         self.snapkv_window = snapkv_window
         self.probe_layer_idx = probe_layer_idx
+        # Phi-3 and friends fuse Q, K and V into one `qkv_proj`. The queries are
+        # the FIRST num_heads*head_dim columns of its output -- the same slice
+        # Phi3Attention.forward takes. Split-projection models (Llama, Qwen) have
+        # a real q_proj and need no slicing.
+        cfg = model.config
+        n_heads = cfg.num_attention_heads
+        hd = getattr(cfg, "head_dim", None) or cfg.hidden_size // n_heads
+        self._q_width = n_heads * hd
         self._handles: list[torch.utils.hooks.RemovableHandle] = []
         self.reset()
 
@@ -197,13 +205,20 @@ class WindowAttentionRecorder:
             self._handles.append(
                 layer.self_attn.register_forward_pre_hook(self._make_pre_hook(idx), with_kwargs=True)
             )
-            q_proj = getattr(layer.self_attn, "q_proj", None)
-            if q_proj is None:
-                raise RuntimeError(
-                    f"layer {idx}: self_attn has no q_proj; window scoring needs the model's own "
-                    "query projection output and will not recompute it"
+            attn = layer.self_attn
+            q_proj = getattr(attn, "q_proj", None)
+            if q_proj is not None:
+                self._handles.append(q_proj.register_forward_hook(self._make_q_hook(idx, None)))
+            else:
+                fused = getattr(attn, "qkv_proj", None)
+                if fused is None:
+                    raise RuntimeError(
+                        f"layer {idx}: self_attn has neither q_proj nor qkv_proj; window scoring "
+                        "needs the model's own query projection output and will not recompute it"
+                    )
+                self._handles.append(
+                    fused.register_forward_hook(self._make_q_hook(idx, self._q_width))
                 )
-            self._handles.append(q_proj.register_forward_hook(self._make_q_hook(idx)))
         self._install_probe_hook()
         return self
 
@@ -243,7 +258,7 @@ class WindowAttentionRecorder:
 
         return pre_hook
 
-    def _make_q_hook(self, layer_idx: int) -> Callable:
+    def _make_q_hook(self, layer_idx: int, q_width: int | None) -> Callable:
         """Keep the last ``win`` rows of the query projection the MODEL computed.
 
         Hooking the output rather than re-running ``q_proj`` on a slice is what
@@ -253,12 +268,14 @@ class WindowAttentionRecorder:
         def q_hook(module: nn.Module, args: tuple, output: torch.Tensor) -> None:
             if output.ndim != 3 or output.shape[0] != 1:
                 raise ValueError(
-                    f"layer {layer_idx}: expected q_proj output (1, q_len, width), got {tuple(output.shape)}"
+                    f"layer {layer_idx}: expected projection output (1, q_len, width), got "
+                    f"{tuple(output.shape)}"
                 )
             q_len = output.shape[1]
             win = min(self.snapkv_window, q_len)
             with torch.no_grad():
-                self.q_win[layer_idx] = output[:, q_len - win :, :].detach().clone()
+                sliced = output if q_width is None else output[..., :q_width]
+                self.q_win[layer_idx] = sliced[:, q_len - win :, :].detach().clone()
 
         return q_hook
 
