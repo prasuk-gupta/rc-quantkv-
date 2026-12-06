@@ -1480,3 +1480,96 @@ NOT SETTLED, unchanged by any number of seeds:
 - Budget denominator unstated in both papers (FINDING 11).
 - Do NOT compare this to Mandal's Table 4 seed spread; that table varies the
   over-baseline margin, a different quantity (see FINDING 12 and FINDING 11).
+
+---
+
+## FINDING 14 -- Long context (item 4). The advantage PERSISTS at 16k; it does not demonstrably grow.
+
+Date 2026-12-07. Qwen2.5-7B-Instruct, L4, bf16, SDPA prefill with window-only
+scoring (`window-v2`), oracle roles, fp storage, seed 1234, n=50 prompts/cell
+(25 json + 25 xml). Files on Drive: `anchor_sdpa_4k.jsonl`,
+`longctx_sdpa_16k.jsonl`, `longctx_sdpa_16k_matched.jsonl`.
+
+### What made this measurable at all
+
+Eager attention materialises the full (heads, q, k) matrix regardless of
+`output_attentions`, so 16k was simply unreachable. Measured here, not assumed:
+eager at 4096 on a 23 GB L4 already emits allocator OOM-retry warnings (failing
+to place a 1.9 GB block with 1.9 GB free) and runs ~4 s/prompt; SDPA with window
+scoring runs the same prompts at ~1.6 s and reaches 16k with no allocator
+pressure. Two parity gates licence the swap:
+* JOB 1, recompute correctness with internals held identical: 120/120 kept sets
+  identical, worst RELATIVE score difference exactly 0.000e+00 -- bit-identical.
+* JOB 2, SDPA vs eager eviction: Jaccard 1.0000 on all 120 comparisons.
+
+Scope limit to state in the paper: window scoring produces `attn_window` only,
+so `h2o`, `vatp` and `rc` are ABSENT at long context. The 16k results cover
+four arms (full, snapkv, multipliers, quotas) where the 4k results cover eight.
+
+### The confound, and why the headline table is the matched one
+
+A FIXED FRACTION is not a fixed cache. At 5% a 4k prompt keeps ~207 tokens and a
+16k prompt keeps ~819 -- 4x more. On the fixed-fraction table SnapKV's em at
+B=0.05 rises 0.020 -> 0.420 from that alone and every arm crowds the full arm's
+0.980 ceiling. That table conflates context length with cache size and must not
+be used to argue anything about context. The matched run repeats 16k at
+0.0126 / 0.0252 / 0.0504 / 0.0756, which hold the ABSOLUTE kept-token count equal
+to 4k's 0.05 / 0.10 / 0.20 / 0.30. Internal check: the two independent 16k runs
+overlap at one cell (0.05 vs 0.0504) and agree exactly (snapkv 0.420, quota 0.740).
+
+### Matched-cache results (em, n=50)
+
+| kept tok | 4k snap/mult/quota | 16k snap/mult/quota | quota-snap 4k | 16k |
+|---|---|---|---|---|
+| ~207  | 0.020 / 0.040 / 0.260 | 0.020 / 0.020 / 0.120 | +0.240 | +0.100 |
+| ~414  | 0.320 / 0.400 / 0.640 | 0.140 / 0.220 / 0.280 | +0.320 | +0.140 |
+| ~828  | 0.580 / 0.760 / 0.840 | 0.420 / 0.520 / 0.740 | +0.260 | +0.320 |
+| ~1242 | 0.800 / 0.900 / 0.920 | 0.540 / 0.660 / 0.840 | +0.120 | +0.300 |
+
+Exact McNemar at 16k, quota vs snapkv: ~207 p=0.0625 (ns), ~414 p=0.0391,
+~828 p=0.0004, ~1242 p=0.0003. Quota vs multipliers: ~828 p=0.0074,
+~1242 p=0.0225; the two smallest caches are not significant.
+
+### CLAIM 1 (holds). The ordering survives at 16k.
+
+At the two larger caches quotas beat SnapKV by +0.320 and +0.300 with
+p=4e-04 and p=3e-04, and beat multipliers by +0.220 and +0.180. These survive
+correction. The role-conditional result is not a short-context artefact.
+
+### CLAIM 2 (DOES NOT HOLD -- stated because it was our prior, and the
+### antecedent work's). Context length does not demonstrably change the gain.
+
+The means tempt the opposite reading (+0.120 -> +0.300 at ~1242 tokens), and an
+earlier draft of this note asserted amplification. That was reading means
+without testing them. "The gain grows with context" is a difference of
+differences, which NEITHER within-context McNemar test addresses. Tested
+directly (paired within context, independent between, variance
+`(b+c-(b-c)^2/n)/n^2`):
+
+| cache | gain 4k | gain 16k | DiD | z | p |
+|---|---|---|---|---|---|
+| ~207  | +0.240 | +0.100 | -0.140 | -1.90 | 0.058 |
+| ~414  | +0.320 | +0.140 | -0.180 | -1.80 | 0.071 |
+| ~828  | +0.260 | +0.320 | +0.060 | +0.56 | 0.574 |
+| ~1242 | +0.120 | +0.300 | +0.180 | +2.13 | 0.033 |
+
+One cell of four reaches p<0.05 uncorrected; with four tests the Bonferroni
+threshold is 0.0125 and it fails. Two cells trend the OTHER way at p~0.06-0.07.
+Signs that disagree across adjacent cells with nothing surviving correction are
+noise, not a trend. CONCLUSION: at n=50 we cannot detect any effect of context
+length on the size of the advantage, in either direction. The paper must say
+that, not hint at amplification.
+
+This matters for the premise. Review 2's risk 1 was that the 4k/16k gap might
+explain our disagreement with the antecedent work. It does not: the gain is
+present and significant at 16k, and no length effect is detectable. The
+disagreement therefore needs some other explanation, and the budget-share
+mechanism of FINDING 13 remains the one the evidence supports.
+
+### What would be needed to claim amplification
+
+Seeds 777 and 999 at 16k matched (~45 min of L4). n=150/cell would roughly
+halve the DiD standard errors; at the observed +0.180 that is the difference
+between p=0.033 and a result that survives correction. Until then CLAIM 2
+stays negative. Single-seed is exactly what Mandal's own Table 4 withdrew as
+"a lucky draw, not a property", and the same discipline applies to us.
