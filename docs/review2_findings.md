@@ -1656,9 +1656,46 @@ DOES invalidate the absolute levels. The paper reports a Qwen full-cache em of
 depressed by an unknown amount, and the headroom between the compressed arms
 and the baseline is therefore misstated.
 
-UNKNOWN for Phi-3. The entire Phi-3 study also ran eager, because reading
-attention scores requires it. We have NOT measured the effect there. It must
-not be assumed equal, and it must not be assumed absent.
+PHI-3 IS CLEAN. MEASURED 2026-12-07, T4, float16, 1800 tokens, n=50, full arm
+only via `score_mode=none` (no scores computed, so neither backend is forced
+by the measurement itself). Documents identical, 50/50 `gold_answer` and 50/50
+`full_kv_bytes`:
+
+| run | em | disagreements vs eager |
+|---|---|---|
+| eager, score_mode none | 0.840 | -- |
+| sdpa, score_mode none | 0.840 | **0 of 50** |
+| eager, score_mode full (AttentionRecorder) | 0.840 | 0 of 50 |
+
+Not "a small difference": every prompt agrees. Two things follow.
+
+First, THE PHI-3 HEADLINE STUDY IS UNAFFECTED. The paper's main result does not
+need re-measuring or re-qualifying. Only the Qwen cross-model section carries
+the depressed baseline.
+
+Second, `output_attentions` costs NOTHING. The recorder arm matches the
+no-scoring arm exactly, so the recorder is not the cause on either model, and
+the Qwen gap is eager-vs-SDPA numerics alone.
+
+WHY THE TWO MODELS DIFFER IS NOT ISOLATED. Four things change at once:
+
+| | Phi-3 (clean) | Qwen (0.680 vs 0.960) |
+|---|---|---|
+| dtype | float16, 10 mantissa bits | bfloat16, 7 |
+| context | 1800 | 4096 |
+| attention | 32/32, no GQA | 28/4, GQA n_rep=7 |
+| size | 3.8B | 7B |
+
+The precision conjecture PREDICTS the fp16 model shows the smaller gap, and it
+shows none, so the conjecture survives this test. But so would "the gap needs
+longer context" and "the gap needs GQA". Cheapest discriminator: run Qwen's
+`backend_full` at 1800 AND 4096 under both backends -- if the gap vanishes at
+1800, it is length, not dtype. ~16 min on an L4. Not required for the paper,
+which needs the caveat rather than the cause, but it is the honest next step
+before any mechanism is asserted in print.
+
+Phi-3 at contexts beyond 1800 is still untested; the check covers the profile
+length the main grid uses.
 
 ### Why this is a result and not only a bug
 
