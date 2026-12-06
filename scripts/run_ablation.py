@@ -228,6 +228,20 @@ SWEEPS: dict[str, dict] = {
         "arms": ["full", "snapkv", RC_MULT, QUOTA],
         "budgets": [0.05, 0.1, 0.2, 0.3], "quants": ["fp"],
     },
+    # FINDING 15. The full arm evicts nothing, so any difference between two
+    # backends on it is the BACKEND, not the eviction policy. On Qwen2.5-7B
+    # eager scored em 0.680 against SDPA's 0.960 on provably identical
+    # documents, 14-0 one-sided, with digit corruption in verbatim copying.
+    # The whole Phi-3 study also ran eager -- reading attention scores forces
+    # it -- so the same question has to be asked there. Full arm ONLY: the
+    # other arms would cost 13 rows per prompt and answer nothing extra.
+    # Run twice, eager/full and sdpa/window, into SEPARATE files.
+    "backend_full": {
+        "question": "FINDING 15: does the eager-vs-SDPA full-cache gap appear on this model too?",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full"],
+        "budgets": [0.3], "quants": ["fp"],
+    },
     "ctx_oracle": {
         "question": "Does the quota evict the answer's local context? (oracle labels)",
         "formats": ["json", "xml"], "n_per_format": 25,
