@@ -1,0 +1,37 @@
+% Cross-model seed replication on Qwen2.5-7B-Instruct.
+% Sources: r2_qwen7b_main.jsonl + r2_qwen7b_lowbud.jsonl (seed 1234, L4),
+%          r2_qwen7b_seeds.jsonl (seed 777, A100),
+%          r2_qwen7b_seed999.jsonl (seed 999, A100).
+% Accuracy is GPU-invariant so the three seeds pool; TELEMETRY FROM THESE
+% FILES MUST NOT BE POOLED -- seed 1234 is L4 and seeds 777/999 are A100.
+% Means are over n = 600 (3 seeds x 200 prompts). Discordant pairs and p
+% come from the pooled exact two-sided sign test. See docs FINDING 13.
+% HAND-WRITTEN, not emitted by make_paper_tables.js.
+\begin{table}[t]
+\caption{Role-conditional eviction on Qwen2.5-7B-Instruct at $4{,}096$
+tokens, pooled over three prompt seeds ($n=600$ per cell). Exact-match
+accuracy; the full cache scores $0.655$. The last column gives the pooled
+discordant pairs and the exact two-sided sign-test $p$ for quotas against
+SnapKV. Every entry clears the Bonferroni threshold $0.0021$ for the
+$24$-test family.}
+\label{tab:seeds}
+\centering
+\small
+\begin{tabular}{@{}llcccr@{}}
+\toprule
+ & Budget & SnapKV & Mult. & Quota & Quota vs.\ SnapKV \\
+\midrule
+\multirow{4}{*}{fp16}
+ & $5\%$ & 0.043 & 0.087 & \textbf{0.162} & 73--2\phantom{0} ($1.5\mathrm{e}{-}19$) \\
+ & $10\%$ & 0.190 & 0.273 & \textbf{0.415} & 146--11 ($3.0\mathrm{e}{-}31$) \\
+ & $20\%$ & 0.410 & 0.480 & \textbf{0.603} & 131--15 ($2.7\mathrm{e}{-}24$) \\
+ & $30\%$ & 0.503 & 0.575 & \textbf{0.643} & 103--19 ($3.8\mathrm{e}{-}15$) \\
+\midrule
+\multirow{4}{*}{INT4}
+ & $5\%$ & 0.042 & 0.088 & \textbf{0.153} & 69--2\phantom{0} ($2.2\mathrm{e}{-}18$) \\
+ & $10\%$ & 0.193 & 0.262 & \textbf{0.402} & 138--13 ($1.5\mathrm{e}{-}27$) \\
+ & $20\%$ & 0.377 & 0.453 & \textbf{0.613} & 153--11 ($3.8\mathrm{e}{-}33$) \\
+ & $30\%$ & 0.502 & 0.562 & \textbf{0.647} & 104--17 ($2.0\mathrm{e}{-}16$) \\
+\bottomrule
+\end{tabular}
+\end{table}

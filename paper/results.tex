@@ -328,6 +328,75 @@ to $1.0$ lifts value recall from $0.893$ to $0.981$ at a cost in precision,
 and tuning that trade-off against the span-survival arithmetic above is
 the obvious next step.
 
+\subsection{Cross-model replication and seed robustness}
+\label{sec:results:seeds}
+
+\input{tab_seeds}
+
+Every result above comes from one model and one prompt draw. Both are
+obvious places for a result of this kind to be an artefact, so we repeated
+the central comparison on a second model, Qwen2.5-7B-Instruct, at
+$4{,}096$ prompt tokens, across three independent prompt seeds of $200$
+prompts each: $15{,}600$ further evaluations. Table~\ref{tab:seeds}
+reports the pooled result at $n = 600$ per cell.
+
+The ordering quotas $>$ multipliers $>$ SnapKV holds in all $24$ cells
+(four budgets $\times$ two precisions $\times$ three seeds). The seeds are
+not interchangeable draws of equal difficulty---full-cache accuracy is
+$0.660$, $0.630$ and $0.675$ respectively---so the ordering is not an
+artefact of one easy or hard sample. Under the pooled exact two-sided sign
+test on discordant pairs, all three pairwise contrasts clear the Bonferroni
+threshold $0.0021$ in all eight budget--precision cells.
+
+The strongest cell is the most aggressive budget. At a $5\%$ budget, which
+is $19.95\times$ compression in fp16 and $35.84\times$ under INT4, quotas
+beat SnapKV on $73$ prompts and lose on $2$ (fp16; $69$--$2$ under INT4).
+SnapKV has essentially collapsed there, answering $0.043$ of questions
+against the full cache's $0.655$, while quotas retain $0.162$. We note
+plainly that all three compressed arms are far below the full cache at this
+budget: the claim is that role-conditional allocation degrades more
+gracefully, not that it is free.
+
+Two differences from the Phi-3 results deserve comment rather than
+burial. First, multipliers beat SnapKV significantly at every budget on
+Qwen, whereas on Phi-3 (Table~\ref{tab:paired}) that contrast was small and
+of inconsistent significance. We read this as a power difference as much as
+a model difference: $n = 600$ resolves an effect that $n = 50$ could not,
+and we therefore soften rather than withdraw the Phi-3 reading. The
+separation the paper is built on---quotas over multipliers---is significant
+on both models. Second, the quota advantage does not widen monotonically
+with compression; it peaks in the $10$--$20\%$ band and narrows at $5\%$,
+where every policy is close to the floor.
+
+\paragraph{Relation to the antecedent work.}
+This result is a direct disagreement with the antecedent
+study~\cite{mandal2026adaptive}, and we state it as such. That work reports its combined role-conditional
+allocator---which is our quota arm, its \textsc{key} weight set to
+zero---beating SnapKV by $+0.36$ on Llama, $+0.24$ on Mistral and
+$+0.00$ on Qwen at a $5\%$ budget. We measure a large and highly
+significant advantage on Qwen at the same budget against the same
+baseline. The most likely explanation is not a contradiction but a boundary
+condition: their context is $16{,}384$ tokens and ours is $4{,}096$, and
+their own role-density argument predicts that the policy gain is bounded by
+how much budget the over-attended role occupies. We cannot settle this
+without matching their context, which Section~\ref{sec:conclusion:limits}
+records as the principal open item. We claim a context- and
+corpus-dependent boundary on their negative result, not a refutation of it.
+
+\paragraph{Analysis protocol.}
+The three-seed design was fixed in the experiment configuration before any
+seed-replication data existed, with $n = 600$ as the planned total. One
+interim analysis was run and reported internally at $n = 400$, after two of
+the three seeds had completed; the third seed was then run both to complete
+the planned design and to add power to two cells that the interim look had
+left marginal. No stopping rule was applied at any point. We disclose this
+because it is optional continuation, and the reported $p$-values are not
+corrected for the interim look. Two checks bound its consequence: doubling
+the family to $48$ tests to cover both looks gives a threshold of
+$0.00104$, which every cell in Table~\ref{tab:seeds} still clears; and the
+one cell whose significance changed between the two looks is cleared by the
+third seed alone, without pooling, at $p = 6.1\mathrm{e}{-}05$.
+
 \subsection{The premise does not replicate}
 \label{sec:results:bias}
 

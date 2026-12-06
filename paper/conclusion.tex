@@ -57,13 +57,18 @@ a negative result.
 \subsection{Limitations}
 \label{sec:conclusion:limits}
 
-Every headline number in this paper comes from a single model.
+The headline numbers in Sections~\ref{sec:results:paired}
+through~\ref{sec:results:bias} come from a single model.
 Phi-3-mini-4k-instruct was the largest ungated checkpoint that fits one
 free-tier T4 with eager attention, which every scoring policy requires.
-This is the most serious limitation, and it is sharpened by our own
-findings: the attention-bias diagnosis did not transfer from the antecedent
-work's model to ours, which is direct evidence that these effects are
-model-dependent. Generality is therefore not established.
+Section~\ref{sec:results:seeds} removes part of this exposure by
+replicating the central separation on Qwen2.5-7B-Instruct over three
+prompt seeds, so the result is no longer single-model or single-draw. It
+remains two models from two families, both instruction-tuned, both
+evaluated by us, and the limitation is sharpened by our own findings: the
+attention-bias diagnosis did not transfer from the antecedent work's model
+to ours, which is direct evidence that these effects are model-dependent.
+Generality is therefore not established.
 
 % Review 1, item 24: the eager-attention constraint was stated in
 % Section III-E, where a reader looking for limitations will not find it.
@@ -93,20 +98,57 @@ With predicted rather than oracle labels we can show a significant
 retention advantage over SnapKV but not a significant end-to-end accuracy
 advantage. The deployable result is therefore inconclusive.
 
-Prompt length is capped at $1{,}800$ tokens by the model's
-$2{,}047$-position sliding window, so the long-context regime where cache
-pressure is most acute is precisely the regime we could not test. Finally,
-a binary outcome at $n = 50$ yields wide intervals throughout, and several
-comparisons are reported as inconclusive for want of power rather than for
-want of an effect.
+Context length is the principal open item, and it is the one
+limitation we expect to change the interpretation of a headline result.
+Phi-3 prompts are capped at $1{,}800$ tokens by that model's
+$2{,}047$-position sliding window; the Qwen replication runs at $4{,}096$.
+The antecedent work evaluates at $16{,}384$, and reports no gain on Qwen at
+a $5\%$ budget where we measure a large one. Their own role-density
+argument---that the policy gain is bounded by the share of budget the
+over-attended role occupies---predicts that this gap should narrow as
+context grows and schema tokens become a smaller fraction of the prompt.
+Our disagreement with them may therefore be a boundary condition rather
+than a contradiction, and we cannot distinguish the two without matching
+their context.
+
+That test is not merely unrun; it is blocked by the same constraint named
+above. Every policy here needs the attention matrix as an explicit tensor,
+and eager attention materialises the full $(\mathrm{heads} \times q \times
+k)$ matrix whether or not the scores are requested, which at $16{,}384$
+tokens exceeds the memory of the accelerators available to us by a wide
+margin. Section~\ref{sec:conclusion:future} sets out the route we have
+designed but not yet implemented.
+
+Finally, a binary outcome at $n = 50$ yields wide intervals throughout the
+Phi-3 results, and several comparisons there are reported as inconclusive
+for want of power rather than for want of an effect. The Qwen replication
+at $n = 600$ resolves some of those comparisons, and where it does we say
+so in Section~\ref{sec:results:seeds} rather than retrospectively
+strengthening the Phi-3 claims.
 
 \subsection{Future work}
 \label{sec:conclusion:future}
 
-The most direct next step is replication on
-Llama-3.1-8B-Instruct~\cite{grattafiori2024llama3}, which is the antecedent
-work's family and therefore the right place to retest the weak-bias
-finding: if the per-token bias appears there at the reported magnitude,
+The most direct next step is the long-context test named in
+Section~\ref{sec:conclusion:limits}, and the obstacle is tractable. The
+three policies compared there---SnapKV, role multipliers and role
+quotas---all score tokens from a short observation window at the end of the
+prompt, and therefore read only the last few query rows of the attention
+matrix. Those rows can be recomputed from the queries at those positions
+and the cached post-rotary keys at a cost linear rather than quadratic in
+prompt length, which removes the memory barrier entirely. The cost is that
+the prefill must then run on a fused attention backend, which perturbs the
+cache and the hidden states rather than only the scores, so a matched
+re-run of the $4{,}096$-token anchor on the new backend is required before
+any $8{,}192$- or $16{,}384$-token figure can be compared against the
+results reported here. We have specified that path and its correctness
+checks but not executed it, and we flag it as the single most informative
+experiment remaining.
+
+Beyond that, replication on
+Llama-3.1-8B-Instruct~\cite{grattafiori2024llama3} remains the right place
+to retest the weak-bias finding, since it is the antecedent work's own
+family: if the per-token bias appears there at the reported magnitude,
 then the two mechanisms are separable by model rather than mutually
 exclusive. This requires either two accelerators or 4-bit weights, and a
 model-specific probe, since (\ref{eq:probe}) is tied to a particular

@@ -160,8 +160,19 @@ See FINDING 10 in review2_findings.md for the full tables.
 
 ## GPU-type discipline -- recorded 2026-12-06
 
-All banked runs to date were on an L4 (and before that a T4 for Phi-3). No A100 run
-exists yet.
+PROVENANCE, confirmed by the user 2026-12-06. Every Colab output up to and
+including 5 Dec 2026 is from an L4 (and before that a T4 for Phi-3). Everything run
+on 6 Dec 2026 is from an A100. Concretely:
+  L4   : r2_qwen7b_main.jsonl, r2_qwen7b_lowbud.jsonl  (seed 1234), all Phi-3 work
+  A100 : r2_qwen7b_seeds.jsonl (seed 777), r2_qwen7b_seed999.jsonl (seed 999)
+
+CONSEQUENCE FOR FINDING 13. The three-seed corpus SPANS TWO GPU TYPES. The pooled
+accuracy analysis is unaffected -- em/contains/needle_ret/kept_tokens are
+GPU-invariant, which is why the seeds pool legitimately. But any timing or memory
+figure computed over those three files would silently average L4 and A100 hardware.
+Never compute telemetry from the pooled seed corpus. If a timing number is wanted
+for the Qwen curve, take it from seed 1234 alone (L4) or from seeds 777/999 alone
+(A100), and name the GPU.
 
 Accuracy metrics (`em`, `contains`, `needle_ret`, `kept_tokens`) do not depend on
 which GPU produced them, so accuracy rows from different GPUs may be stacked into
