@@ -317,6 +317,11 @@ def main() -> None:
     ap.add_argument("--model", default=None)
     ap.add_argument("--n-per-format", type=int, default=None, help="override every sweep's sample count")
     ap.add_argument("--target-tokens", type=int, default=None)
+    ap.add_argument("--budgets", default=None,
+                    help="comma list of cache budgets overriding the sweep's, e.g. "
+                         "0.0126,0.0252. Exists for the matched-ABSOLUTE-budget control: "
+                         "a fixed FRACTION keeps 4x more tokens at 16k than at 4k, so a "
+                         "fixed-fraction curve confounds context length with cache size.")
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default=None)
     ap.add_argument("--disable-sliding-window", action="store_true",
@@ -345,7 +350,13 @@ def main() -> None:
 
     base = load_eval_config(args.config, profile=args.profile,
                             overrides={"model": args.model, "device": args.device, "dtype": args.dtype})
-    overrides = {"n_per_format": args.n_per_format, "target_tokens": args.target_tokens, "probe": args.probe}
+    budgets_override = None
+    if args.budgets:
+        budgets_override = [float(b) for b in args.budgets.split(",") if b.strip()]
+        if any(b <= 0 or b > 1 for b in budgets_override):
+            raise SystemExit(f"budgets must be in (0, 1]; got {budgets_override}")
+    overrides = {"n_per_format": args.n_per_format, "target_tokens": args.target_tokens,
+                 "probe": args.probe, "budgets": budgets_override}
     configs = {n: sweep_config(base, n, overrides) for n in names}
 
     # Validate arms and the probe requirement before spending minutes on a model load.
