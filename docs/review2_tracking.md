@@ -190,8 +190,13 @@ cells. The third seed OVERTURNED FINDING 12's CLAIM 3 (multipliers-vs-SnapKV did
 not really fail at B=0.05) and the mechanism argument built on it is retracted.
 
 TO DISCLOSE IN THE PAPER: n=600 was pre-specified (both sweeps committed in
-1d3aa71 before any seed data), one interim look at n=400 was reported, no stopping
-rule was applied, and p-values are not corrected for that interim look.
+1d3aa71 before any seed data); one interim look at n=400 was reported; stopping at
+n=400 was proposed on cost grounds before that look and then reversed, partly to
+add power to the marginal multiplier cells -- which is optional continuation, and
+the named marginal cell is the one that flipped; no formal stopping rule; p-values
+uncorrected for the interim look. Two sensitivity checks in FINDING 13 show no
+conclusion depends on it (48-test threshold 0.00104, all cells still clear; and
+seed 999 alone clears the overturned cell at 6.1e-05 / 1.2e-04).
 
 MEASURED THROUGHPUT, correcting the earlier estimate in this section: A100 ran at
 ~1.23 s/row (5200 rows / 107 min) against the L4's ~1.71 s/row (2800 rows / 80

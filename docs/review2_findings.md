@@ -1379,28 +1379,44 @@ the cell means. Run the per-row check before citing it at the same strength.
 ## FINDING 13 -- PRIMARY pre-specified analysis at n=600: all three contrasts clear in all eight cells. 2026-12-06.
 
 This supersedes FINDING 12 as the analysis of record. FINDING 12 is left intact
-below as what the interim n=400 data showed; one of its claims does not survive.
+above as what the interim n=400 data showed; one of its claims does not survive.
 
-### Why this is the primary analysis and FINDING 12 was interim
-Both seed sweeps (`model2_seed777`, `model2_seed999`) were written into
-`scripts/run_ablation.py` in commit 1d3aa71, BEFORE any seed-replication data
-existed, with the design stated in the sweep comment as "n=200 -> 600 per cell".
-So n=600 is the pre-specified primary analysis and n=400 was an unplanned interim
-look taken only because the two seeds ran sequentially on one GPU.
+### Why this is the primary analysis, and the sequential-analysis exposure
 
-DISCLOSE THIS IN THE PAPER. Looking at data at n=400 and again at n=600 is
-sequential analysis, and the nominal p-values are not corrected for the interim
-look. Two facts limit the damage and both are verifiable from the git history and
-the transcript:
-- No stopping rule was applied. We never considered stopping at n=400.
-- The decision to run seed 999 was NOT taken on the strength of the n=400 result.
-  It was taken because the compute budget stopped binding. The n=400 result was
-  favourable, so had we stopped there we would have stopped on a WIN -- the
-  direction that inflates error. We did not.
-The honest statement is: primary analysis n=600, pre-specified; one interim look
-at n=400 reported in FINDING 12; no stopping rule; nominal p-values uncorrected
-for the interim look. Given the effect sizes below, no plausible correction for
-one interim look changes any conclusion.
+FACTUAL TIMELINE. Record it this way in the paper; do not paraphrase it into a
+cleaner story.
+1. Both seed sweeps (`model2_seed777`, `model2_seed999`) were committed in
+   1d3aa71, BEFORE any seed-replication data existed, with the design stated in
+   the sweep comment as "n=200 -> 600 per cell".
+2. Partway through seed 777, dropping seed 999 was proposed -- on compute cost
+   alone, before any seed-777 analysis had been run. Result-blind, but it was a
+   proposal to stop at n=400.
+3. The user lifted the cost constraint.
+4. The n=400 interim analysis was run and reported (FINDING 12).
+5. Seed 999 was then run. The stated reasons were to complete the pre-specified
+   design AND to add power to the marginal multiplier cells.
+6. There was no formal stopping rule at any point.
+
+Step 5 is the real exposure: continuing in part because a cell was marginal is
+optional continuation, and the cell named as marginal -- multipliers vs SnapKV at
+B=0.05 -- is precisely the one that then flipped. State this plainly rather than
+claiming the continuation was independent of the interim result.
+
+TWO SENSITIVITY CHECKS a reader can recompute, which is why the exposure does not
+change any conclusion:
+- Double the family to cover both looks: 48 tests, threshold 0.05/48 = 0.00104.
+  The weakest pooled cell anywhere is int4 B=0.30 multipliers-vs-SnapKV at
+  p=1.57e-04. Every one of the 24 cells still clears.
+- Fresh-data-only test of the overturned cell: seed 999 ALONE gives 15-0 at fp
+  B=0.05 (p = 2/2^15 = 6.1e-05) and 14-0 at int4 B=0.05 (p = 1.2e-04), both
+  below 0.0021 without pooling against the interim data. The overturn does not
+  depend on reusing the looked-at data. This is a sensitivity analysis, not an
+  additional claim.
+
+LESSON, recorded so it is not repeated: at interim n=400 a NON-SIGNIFICANT cell
+was read as a substantive budget boundary and a mechanism argument was built on
+it. Non-significance at an interim n is absence of evidence. It should not have
+been given a mechanism interpretation.
 
 ### Data
 Three seeds x 200 prompts, Qwen2.5-7B-Instruct, ctx 4096, json+xml, oracle labels.
