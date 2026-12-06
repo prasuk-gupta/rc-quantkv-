@@ -216,6 +216,18 @@ SWEEPS: dict[str, dict] = {
     # source, so `answer_context_retention` and `distant_value_retention` (new in
     # retention_metrics) can be paired by sample_id. Same formats/n/seed in both,
     # or the pairing breaks.
+    # Item 4. The long-context curve and its backend anchor. ONLY the three
+    # WINDOW_METHODS arms plus full: h2o / vatp / rc need attn_colsum, which
+    # window scoring cannot produce, so they are deliberately absent rather than
+    # silently mis-scored. Run this at 4096 under SDPA to get the anchor the 8k
+    # and 16k points are compared against -- the banked 4096 rows are EAGER and
+    # mixing them in would confound context length with backend.
+    "longctx": {
+        "question": "Does the role-conditional gain hold as context grows? (window scoring, SDPA)",
+        "formats": ["json", "xml"], "n_per_format": 25,
+        "arms": ["full", "snapkv", RC_MULT, QUOTA],
+        "budgets": [0.05, 0.1, 0.2, 0.3], "quants": ["fp"],
+    },
     "ctx_oracle": {
         "question": "Does the quota evict the answer's local context? (oracle labels)",
         "formats": ["json", "xml"], "n_per_format": 25,
