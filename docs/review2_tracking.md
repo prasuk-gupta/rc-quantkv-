@@ -315,3 +315,53 @@ CONSEQUENCES FOR THE EXPERIMENT PLAN:
 ORDER OF WORK: job-1 unit tests on tiny random Qwen2 (GQA) and Llama configs, CPU,
 fp32 and bf16 -- no credits. Then job 1 on real Qwen at 4096, small n. Then job 2.
 Then the 4k anchor. Only then 8k and 16k.
+
+### Item 4, Stage 1 parity -- acceptance criterion (pre-committed 2026-12-06)
+
+WRITTEN AFTER RUN 1 FAILED AND BEFORE RUN 2 WAS EXECUTED. Recorded here so the
+bar cannot be read as having been chosen to fit whatever run 2 returned.
+
+Run 1 (commit `ada2477`, Qwen2.5-7B, A100, bf16, 3000 tokens, 20 prompts):
+21 of 240 kept-set comparisons mismatched, worst per-layer score delta
+3.293e-02 against a 2e-03 ABSOLUTE tolerance, clustered at layers 0 and 27.
+CPU/fp32 and Qwen-0.5B passed at 1.9e-06.
+
+Two things about run 1's gate were wrong, independently of the defect it found:
+
+1. The absolute 2e-03 score tolerance is unmeetable by correct code.
+   `attn_window` sums 32 query rows of attention probability. At an attention
+   sink one position can hold most of each row's mass, so its summed score
+   reaches ~28. Probabilities are cast to the model dtype before summing, so
+   each term is bf16-quantised; one bf16 ulp at 0.9 is ~0.0039, and eight such
+   rows differing by one ulp already exceeds 2e-02. The tolerance is now
+   RELATIVE to each position's own magnitude (`--score-rtol`, default 2e-03).
+
+2. The mismatch diagnostic reported the spread of the symmetric-difference
+   positions, which cannot distinguish a near-tie swap from a wrong ranking. It
+   now reports the EAGER score of the token that fell out, the eager score of
+   the token that came in, their gap, and one bf16 ulp at that magnitude.
+
+PASS requires BOTH:
+  (a) zero kept-set mismatches -- the kept set is what every claim in the paper
+      rests on, so this is not negotiable; and
+  (b) worst RELATIVE score difference <= 2e-03.
+
+If (b) holds but (a) shows residual mismatches, the fallback -- stated now, not
+later -- is that the recompute is accepted ONLY if both of the following hold:
+  (i)  an fp32 run on the same model and GPU, with TF32 asserted off, reaches
+       <= 1e-05 relative, establishing the logic is correct at 7B/GQA/GPU; and
+  (ii) EVERY bf16 mismatch is a swap whose eager-score gap is within one bf16
+       ulp at that magnitude, i.e. reported as NEAR-TIE.
+Under (i)+(ii) the flips are a property of any O(win*T) recompute in bf16, not
+a defect, and they must be reported in the paper alongside the stage-2 SDPA
+backend drift, which is the same kind of noise at larger scale. If fp32 FAILS,
+there is a logic bug (mask offset, RoPE positions, GQA pairing) that the
+`q_proj` fix never touched, and no tolerance may be loosened to accommodate it.
+
+What run 2 tests: commit `b20c4f6` stops recomputing `q_proj` on the window
+slice and captures the model's own `q_proj` output instead. NOTE that this is
+still a hypothesis about run 1's cause, not a confirmed diagnosis -- the Q.K^T
+matmul also has a different M dimension in the window path (32 vs T), so it
+remains shape-dependent and could by itself produce run 1's deltas. The fp32
+run is what would settle it. The CPU test suite cannot discriminate either way:
+all 630 tests passed before and after the fix.
