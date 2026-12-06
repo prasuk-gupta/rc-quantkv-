@@ -178,7 +178,22 @@ the model2_main and model2_lowbudget logs). The retries change no result -- the
 allocator retries and succeeds -- but they inflate wall time, which is why 200
 prompts took 80 min. An A100 should remove them.
 
-## Seed replication -- sweeps added 2026-12-06, NOT YET RUN
+## Seed replication -- seed 777 DONE 2026-12-06; seed 999 still to run
+
+STATUS: `model2_seed777` ran 2026-12-06 on A100, 5200 rows in 107 min, written to
+`r2_qwen7b_seeds.jsonl`. Gate passed (fp full needle_ret = 1.000), no
+`budget_clamped` warnings, all sample_ids carry s777. Pooled n=400 analysis is
+FINDING 12: quota-vs-SnapKV clears the 0.0021 threshold in all 8 budget-precision
+cells and the arm ordering holds in all 16 cells. `model2_seed999` is NOT yet run;
+running it completes the pre-declared n=600 design. Write it to a SEPARATE file
+`r2_qwen7b_seed999.jsonl` so a misfired Drive copy cannot overwrite the seed-777
+rows.
+
+MEASURED THROUGHPUT, correcting the earlier estimate in this section: A100 ran at
+~1.23 s/row (5200 rows / 107 min) against the L4's ~1.71 s/row (2800 rows / 80
+min) -- about 1.4x faster, not equal. Accuracy is GPU-invariant so seeds may run
+on either. Item 7 telemetry stays L4-only.
+
 
 `model2_seed777` and `model2_seed999`: the whole Qwen budget curve
 (B=0.05/0.1/0.2/0.3, fp + int4, 4 arms) re-drawn at two further seeds, taking

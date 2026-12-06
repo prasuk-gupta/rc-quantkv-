@@ -860,6 +860,11 @@ capacity effect, which is a hypothesis to test, not a finding.
 
 ## FINDING 9 — The quota-over-multiplier advantage replicates on Qwen2.5-7B at n=200, and is budget-dependent
 
+> POINTER (added 2026-12-06, no result below is changed): the single-seed
+> significance statements in this section are superseded at n=400 by FINDING 12
+> (seed replication). The n=200 numbers here stand as single-seed facts.
+
+
 Source: `r2_qwen7b_main.jsonl`, sweep `model2_main`, run 2026-12-04 (83 min, L4).
 Qwen2.5-7B-Instruct, T=4096, json+xml, n=200 per cell, 2800 rows.
 Arms: `full` / `snapkv` / `rc_snapkv:suppress_key` (role multipliers) / `rc_quota:paper_no_key` (role quotas).
@@ -940,6 +945,11 @@ Same file, fp arms, means over 200 prompts:
 ---
 
 ## FINDING 10 -- The Qwen quota-over-SnapKV gain survives at Mandal's own budget (B=0.05). Verified 2026-12-06.
+
+> POINTER (added 2026-12-06, no result below is changed): the single-seed
+> significance statements in this section are superseded at n=400 by FINDING 12
+> (seed replication). The n=200 numbers here stand as single-seed facts.
+
 
 Run: `r2_qwen7b_lowbud.jsonl`, sweep `model2_lowbudget`, 2026-12-05, 80 min on L4,
 2800 rows, n=200/cell, gate `fp full needle_ret = 1.000`. No `budget_clamped`
@@ -1240,3 +1250,121 @@ Their stated limitations include "fp16-only runs", and their conclusion names
 (RAG, API logs, LongBench-style table QA)" as future work. Our INT4/INT2 interaction
 (FINDING 9, 10 and the addendum) and item 2 remain genuinely new. Their probe
 timing, 0.04 s/prompt vs 1.94 s for the parser, is citable for item 7.
+
+## FINDING 12 -- Seed replication: the quota-over-SnapKV result survives a second prompt draw. Verified 2026-12-06.
+
+TEST DECLARED BEFORE READING RESULTS. The confirmatory test is the pooled exact
+two-sided sign test on discordant pairs at n=400 (200 prompts x 2 seeds), judged
+against the SAME family declared in the CORRECTION FAMILY section above: 4 budgets
+x 2 precisions x 3 contrasts = 24 tests, threshold 0.0021. The n=400 pooling was
+pre-declared in the sweep comment in `scripts/run_ablation.py`, which states the
+design as "n=200 -> 600 per cell".
+
+Per-seed numbers below are reported as discordant-pair counts to show DIRECTION
+only. They are not 16 additional significance claims. The analysis cell prints a
+star on each per-seed test; those stars are diagnostic, not inferential. A cell is
+never called "replicated" on the strength of clearing in one seed alone.
+
+### Data
+- seed 1234: `r2_qwen7b_main.jsonl` (B=0.20, 0.30) + `r2_qwen7b_lowbud.jsonl`
+  (B=0.05, 0.10). L4.
+- seed 777: `r2_qwen7b_seeds.jsonl`, sweep `model2_seed777`, 5200 rows, 107 min
+  on A100, 2026-12-06. Gate: `fp full needle_ret = 1.000`. No `budget_clamped`
+  warnings. All `sample_id`s carry `s777`.
+- Rows deduped on (seed, quant, budget, arm, sample_id); no overlap between the
+  three files, n=200 per seed per cell confirmed.
+- Metric is `em` throughout. (See the METRIC-CONSISTENCY note under FINDING 10 --
+  this must not be mixed with `contains`.)
+
+### Per-seed em, fp / int4
+
+| budget | snapkv 1234/777 | mult 1234/777 | quota 1234/777 |
+|---|---|---|---|
+| 0.05 fp | 0.035 / 0.060 | 0.075 / 0.075 | 0.140 / 0.195 |
+| 0.10 fp | 0.160 / 0.200 | 0.245 / 0.300 | 0.400 / 0.405 |
+| 0.20 fp | 0.370 / 0.425 | 0.455 / 0.490 | 0.605 / 0.595 |
+| 0.30 fp | 0.485 / 0.485 | 0.580 / 0.555 | 0.640 / 0.640 |
+| 0.05 int4 | 0.030 / 0.060 | 0.065 / 0.095 | 0.130 / 0.180 |
+| 0.10 int4 | 0.165 / 0.205 | 0.240 / 0.285 | 0.380 / 0.395 |
+| 0.20 int4 | 0.350 / 0.380 | 0.410 / 0.475 | 0.615 / 0.620 |
+| 0.30 int4 | 0.470 / 0.505 | 0.570 / 0.540 | 0.635 / 0.635 |
+
+The seed shifts task difficulty: full-cache em is 0.660 (seed 1234) vs 0.630
+(seed 777), and SnapKV's floor at B=0.05 moves 0.035 -> 0.060. The arm ordering
+quota > multipliers > SnapKV holds in all 16 cells regardless.
+
+### Confirmatory result (pooled, n=400)
+
+| contrast | cells clearing 0.0021 | per-seed direction | note |
+|---|---|---|---|
+| quota vs SnapKV | **8 / 8** | same sign in 16/16 | headline |
+| quota vs multipliers | **8 / 8** | same sign in 16/16 | |
+| multipliers vs SnapKV | 6 / 8 | same sign in 16/16 | fails at B=0.05, both precisions |
+
+Pooled quota-vs-SnapKV discordant pairs and p:
+
+| budget | fp | int4 |
+|---|---|---|
+| 0.05 | 50-2, p=6.12e-13 | 46-2, p=8.36e-12 |
+| 0.10 | 94-5, p=2.38e-22 | 88-7, p=6.05e-19 |
+| 0.20 | 91-10, p=1.70e-17 | 108-7, p=2.25e-24 |
+| 0.30 | 73-11, p=2.25e-12 | 72-13, p=4.63e-11 |
+
+CLAIM 1. The quota allocator beats SnapKV in every budget-precision cell at
+n=400. This is the only claim here that is robust to the strictest reading of the
+evidence: the largest per-seed p for this contrast is 1.29e-5, which still clears
+0.05/72 = 6.9e-4 even if one (wrongly) counted all 72 printed tests as a family.
+
+CLAIM 2. Quotas beat multipliers in all 8 cells pooled, but not in every seed
+individually -- e.g. fp B=0.05 is 17-4 (p=0.0072, fails) in seed 1234 and 25-1
+(p=8.05e-07) in seed 777; fp B=0.30 fails in BOTH seeds alone (p=0.0169, 0.0033)
+and clears only pooled (41-12, p=8.17e-05). The direction is identical in all 16
+cells, so pooling adds power without averaging over a sign change -- but these
+cells rest on the pooled n, and must be reported that way.
+
+CLAIM 3 (heterogeneous, weakest). Multipliers beat SnapKV at B=0.10/0.20/0.30
+pooled, and FAIL at B=0.05 in both precisions (fp 16-5, p=0.027; int4 19-5,
+p=0.0066). One cell is carried by a single seed: int4 B=0.30 pools to 45-18
+(p=8.98e-04) from seed 1234's 27-7 (p=8.21e-04) against seed 777's 18-11
+(p=0.265). Label this cell heterogeneous; it is the one result that would drop
+under a stricter count.
+
+### Mechanism (consistent with, not proof of)
+At B=0.05 the multiplier arm fails to separate from SnapKV while the quota arm
+wins 50-2. Down-weighting KEY is not by itself enough at the most aggressive
+budget; reserving budget for VALUE is. This is the same separation recorded in
+FINDING 10 (`key_over_v` is ~0.001 for multipliers and 0.000 for quotas, i.e.
+effectively identical, yet the arms diverge sharply), and the budget dependence
+is new evidence for it. It remains consistent-with, not a demonstration: we have
+not ablated the reservation mechanism directly.
+
+### Relation to Mandal's Table 4 -- a comparison NOT to make
+Their Table 4 caption defines the seed-varying quantity as
+"dEM = combined method - full-cache baseline". That is the OVER-BASELINE margin,
+the same quantity as their claim C9 -- not our contrast, which is against SnapKV.
+So it is WRONG to write "their margin flipped sign across seeds and ours does
+not": those are different quantities and the comparison repeats the C9 error
+corrected in FINDING 11.
+
+What is legitimate: we adopt their multi-seed standard (they report seed 0 +0.10,
+seeds 1-3 -0.02/0.00/-0.04, pooled mean +0.01, 95% CI [-0.03,+0.07], McNemar
+p~0.80, and call seed 0 "a lucky draw, not a property") and apply it to our own
+contrast. The like-for-like disagreement is unchanged and remains their Sec. 5
+figure -- combined-vs-SnapKV at B=5% on Qwen, +0.00 -- against our pooled 50-2
+(fp) and 46-2 (int4).
+
+### Caveats that seeds do NOT address
+- Their context is 16k, ours 4k. Their own role-density boundary argument makes
+  this a live explanation for the whole disagreement. Item 4 remains the test.
+- Pooling here is over PROMPTS (400 exchangeable pairs), not a random-effects
+  model over seeds. With two seeds an across-seed interval is not meaningful.
+  Per-seed counts are shown precisely so a reviewer can check the sign.
+- Oracle labels throughout. FINDING 2 / FINDING 8 still bound what the probe
+  delivers.
+- Budget denominator is unstated in both papers (FINDING 11).
+
+### Record
+Seed 777's mean `needle_ret` is identical between fp and INT4 in every compressed
+cell -- consistent with quantization not changing the kept set. NOTE: the earlier
+three confirmations were byte-identical PER ROW; this one is so far only equal in
+the cell means. Run the per-row check before citing it at the same strength.
