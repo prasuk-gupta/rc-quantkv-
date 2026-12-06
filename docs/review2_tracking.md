@@ -236,3 +236,71 @@ Two risks remain, in order of severity:
 Their Table 4 withdrew one of their own single-seed effects as "a lucky draw, not a
 property". Our whole curve is seed 1234. `model2_seed777`/`model2_seed999` are now
 mandatory, not optional.
+
+## Item 4 (long context) -- DESIGN, 2026-12-06. Not yet implemented.
+
+THE UNLOCK. `WINDOW_METHODS = ("snapkv", "rc_snapkv", "rc_quota")` is exactly the
+three arms in every long-context comparison, and they read only `attn_window`.
+The full (heads, q, k) matrix exists solely to build `attn_colsum` for h2o / vatp
+/ rc. So the window rows can be recomputed from Q[-win:] and the cached post-RoPE
+K at O(win*T) instead of O(T^2).
+
+THE COMPLICATION that makes this more than a scoring change: eager attention
+materialises the full q x k matrix regardless of `output_attentions`. At 16k with
+28 heads that is ~30 GB in one layer. So long context forces the PREFILL onto
+SDPA, which changes the KV cache and every hidden state -- not just the scores.
+SDPA and eager accumulate differently and the drift compounds over 28 layers, so
+even the `full` arm's `em` can move. This is a backend change, not a refactor.
+
+PARITY GATE -- two separate jobs; the banked T=1800 rows cannot do either alone.
+1. Recompute correctness, internals held identical. Run the normal EAGER forward
+   and, in the same pass, compute the window recompute; compare against the
+   recorder's `attn_window`. Isolates our math from backend drift.
+   Pass condition: identical kept sets for all three arms at all four budgets.
+   Any mismatch must be demonstrated to be a near-tie.
+2. Backend drift, SDPA vs eager. Measure, do not expect identity. Report kept-set
+   Jaccard per arm and budget plus paired `em` agreement INCLUDING the full arm,
+   on a small Qwen n at 4096.
+
+RECOMPUTE RECIPE -- must copy eager's dtype path exactly or kept sets flip at
+near-ties:
+- Q: forward hook on `q_proj`, keep `output[:, -win:, :]` (includes Qwen's q bias).
+  cos/sin from a `self_attn` pre-hook with `with_kwargs=True` reading
+  `position_embeddings`, sliced to the last win. Use the modeling module's own
+  `apply_rotary_pos_emb`; do NOT reimplement RoPE.
+- K: post-RoPE keys from `out.past_key_values` after the forward (pre-quant,
+  which is what eager scored).
+- GQA: Qwen2.5-7B is 28 query heads / 4 KV heads -- `repeat_kv` BEFORE the matmul,
+  then mean over all 28 query heads as the recorder does. Phi-3-mini is 32/32, so
+  a Phi-3 parity check never exercises repeat_kv: GATE ON QWEN.
+- Order: matmul in model dtype -> / sqrt(head_dim) -> causal mask (window row i at
+  absolute position T-win+i sees keys <= that position, so the last win x win
+  block is triangular) -> softmax(dtype=float32) -> cast to model dtype -> back to
+  fp32 -> sum over window rows -> mean over heads.
+
+CONSEQUENCES FOR THE EXPERIMENT PLAN:
+- The 4k -> 8k -> 16k curve must use ONE backend. Banked 4k rows are eager, so a
+  16k SDPA result compared against them mixes context effect with backend effect.
+  A 4k ANCHOR must be rerun on the new backend. This is new GPU work.
+- The anchor needs its OWN results file: its sample_ids are identical to the
+  banked eager ones, so sharing a file would skip every prompt on resume and
+  silently reuse eager rows as the anchor. Record score mode and attention
+  backend in every row.
+- Backend is fixed at model construction, before `sweep_config` runs, so it needs
+  a CLI flag or profile field, not a sweep key. Window mode must refuse h2o/vatp/
+  rc (no attn_colsum) and allow full/random.
+- Leave the eager recorder path byte-for-byte untouched; new path off by default
+  so the 599 tests pass unedited.
+- Verify `_logits_kwargs` limits prefill logits to the last position: full logits
+  at 16k x 152k vocab is ~5 GB in bf16.
+- `RoleConditionalCache` is built around eager's causal mask (see its lines 49 and
+  569: get_seq_length stays physical, layer 0 sizes the mask). Run the cache tests
+  under SDPA and verify true-position decode before trusting any long-context row.
+- Pin and assert the transformers version in window mode: whether `self_attn`
+  receives `position_embeddings` as a kwarg is version-dependent. Local venv is
+  4.46.3; the Colab pip step may differ.
+- Pilot a handful of 16k prompts for timing before choosing n (Mandal used n=50).
+
+ORDER OF WORK: job-1 unit tests on tiny random Qwen2 (GQA) and Llama configs, CPU,
+fp32 and bf16 -- no credits. Then job 1 on real Qwen at 4096, small n. Then job 2.
+Then the 4k anchor. Only then 8k and 16k.
