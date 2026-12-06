@@ -1533,38 +1533,65 @@ Exact McNemar at 16k, quota vs snapkv: ~207 p=0.0625 (ns), ~414 p=0.0391,
 ### CLAIM 1 (holds). The ordering survives at 16k.
 
 At the two larger caches quotas beat SnapKV by +0.320 and +0.300 with
-p=4e-04 and p=3e-04, and beat multipliers by +0.220 and +0.180. These survive
-correction. The role-conditional result is not a short-context artefact.
+p=4e-04 and p=3e-04. Using FINDING 13's own correction family -- 4 budgets x 3
+contrasts = 12 tests, Bonferroni threshold 0.0042 -- these two are the ONLY
+long-context cells that survive.
+
+What does NOT survive, stated because an earlier chat message of mine claimed
+"the ordering is intact at long context":
+* quota vs multipliers at 16k is p=0.0074 and p=0.0225. Both fail 0.0042, and
+  p=0.0225 fails even a 4-test Bonferroni of 0.0125.
+* multipliers vs SnapKV was not run at 16k at all when that claim was made.
+So the supported statement is narrower: quotas beat SnapKV at 16k at caches of
+~828 and ~1242 tokens. The full three-way ordering at long context is not
+established. The role-conditional result is not a short-context artefact, but
+that is the whole of what these data show.
 
 ### CLAIM 2 (DOES NOT HOLD -- stated because it was our prior, and the
 ### antecedent work's). Context length does not demonstrably change the gain.
 
-The means tempt the opposite reading (+0.120 -> +0.300 at ~1242 tokens), and an
-earlier draft of this note asserted amplification. That was reading means
-without testing them. "The gain grows with context" is a difference of
-differences, which NEITHER within-context McNemar test addresses. Tested
-directly (paired within context, independent between, variance
-`(b+c-(b-c)^2/n)/n^2`):
+The means tempt the opposite reading (+0.120 -> +0.300 at ~1242 tokens), and
+amplification is what I told the user in chat on first seeing this table,
+before any test was run. That was reading means without testing them. (This
+note itself was written once, after the test; the retracted claim lives in the
+conversation, not in an earlier revision of this file.) "The gain grows with context" is a difference of
+differences, which NEITHER within-context McNemar test addresses. Tested directly.
 
-| cache | gain 4k | gain 16k | DiD | z | p |
-|---|---|---|---|---|---|
-| ~207  | +0.240 | +0.100 | -0.140 | -1.90 | 0.058 |
-| ~414  | +0.320 | +0.140 | -0.180 | -1.80 | 0.071 |
-| ~828  | +0.260 | +0.320 | +0.060 | +0.56 | 0.574 |
-| ~1242 | +0.120 | +0.300 | +0.180 | +2.13 | 0.033 |
+FIRST TEST, SUPERSEDED. I first treated the 4k and 16k prompts as independent
+and used variance `(b+c-(b-c)^2/n)/n^2`. That assumption is FALSE: checking
+`gold_answer` by index shows 50/50 index-matched prompts share the same answer,
+so 4k and 16k are the same needle in a longer haystack -- linked items. The
+check was run, and the test switched, AFTER the first analysis; disclosed here
+because the switch could otherwise look like shopping for a result. It was not:
+the conclusion is unchanged, as the two tables show.
+
+SECOND TEST, OF RECORD. Prompt-level paired DiD,
+`d_i = (quota16 - snap16)_i - (quota4 - snap4)_i`, with a 20,000-draw sign-flip
+permutation test. n=50 pairs per cell.
+
+| cache | gain 4k | gain 16k | DiD | t | perm p | (superseded z-test p) |
+|---|---|---|---|---|---|---|
+| ~207  | +0.240 | +0.100 | -0.140 | -1.85 | 0.116 | 0.058 |
+| ~414  | +0.320 | +0.140 | -0.180 | -1.70 | 0.133 | 0.071 |
+| ~828  | +0.260 | +0.320 | +0.060 | +0.53 | 0.724 | 0.574 |
+| ~1242 | +0.120 | +0.300 | +0.180 | +2.44 | 0.033 | 0.033 |
 
 One cell of four reaches p<0.05 uncorrected; with four tests the Bonferroni
-threshold is 0.0125 and it fails. Two cells trend the OTHER way at p~0.06-0.07.
+threshold is 0.0125 and it fails. Two cells trend the OTHER way.
 Signs that disagree across adjacent cells with nothing surviving correction are
 noise, not a trend. CONCLUSION: at n=50 we cannot detect any effect of context
 length on the size of the advantage, in either direction. The paper must say
 that, not hint at amplification.
 
-This matters for the premise. Review 2's risk 1 was that the 4k/16k gap might
-explain our disagreement with the antecedent work. It does not: the gain is
-present and significant at 16k, and no length effect is detectable. The
-disagreement therefore needs some other explanation, and the budget-share
-mechanism of FINDING 13 remains the one the evidence supports.
+This matters for the premise, with a caveat on which table applies. Review 2's
+risk 1 was that the 4k/16k gap might explain our disagreement with the
+antecedent work. That explanation is NOT SUPPORTED -- not "ruled out", which is
+stronger than one seed can carry. Note also that Mandal used FRACTIONAL budgets
+at 16k, so the protocol-matched comparison against them is the fixed-fraction
+table (B=0.05: quota 0.740 vs SnapKV 0.420), not the matched-cache table; the
+fixed-fraction table is invalid for the length claim but correct for this one.
+The budget-share mechanism of FINDING 13 remains the explanation the evidence
+supports.
 
 ### What would be needed to claim amplification
 
@@ -1573,3 +1600,83 @@ halve the DiD standard errors; at the observed +0.180 that is the difference
 between p=0.033 and a result that survives correction. Until then CLAIM 2
 stays negative. Single-seed is exactly what Mandal's own Table 4 withdrew as
 "a lucky draw, not a property", and the same discipline applies to us.
+
+---
+
+## FINDING 15 -- EAGER ATTENTION DEGRADES ACCURACY. Every banked Qwen row is affected.
+
+Date 2026-12-07. Found while checking why the item-4 SDPA anchor disagreed with
+the banked study. It is not an item-4 problem; it reaches the whole Qwen result.
+
+### The observation
+
+The `full` arm evicts NOTHING. It is the uncompressed baseline. On 50 prompts
+that are provably the SAME DOCUMENTS -- 50/50 identical `gold_answer` and 50/50
+identical `full_kv_bytes`, which is a token count -- the full-cache score is:
+
+| run | backend | score mode | full-cache em |
+|---|---|---|---|
+| `r2_qwen7b_main.jsonl` (banked) | eager | full | **0.680** |
+| `anchor_sdpa_4k.jsonl` | sdpa | window | **0.960** |
+
+Everything else in `run` metadata is identical: bfloat16, NVIDIA L4,
+transformers 4.46.3, torch 2.14.1+cu130, sliding window not disabled, same
+profile `kaggle_qwen7b`, same seed, same `target_tokens` 4096.
+
+Per-prompt the disagreement is COMPLETELY ONE-SIDED: 14 prompts where SDPA is
+correct and eager is wrong, 0 the other way. A tie-break or a noise effect
+would split roughly evenly; 14-0 does not.
+
+### The failure mode is digit corruption in verbatim copying
+
+    gold  yankee-8560-juliet   eager  yankee-8565-juliet    (one digit wrong)
+    gold  lima-2401-quebec     eager  lima-241-quebec       (a digit dropped)
+    gold  victor-9403-victor   eager  95068                 (unrelated)
+    gold  zulu-1088-oscar      eager  val_cf41dc            (unrelated)
+
+MECHANISM, HYPOTHESIS NOT MEASURED: eager computes softmax in float32, casts
+the probabilities back to bf16, then does `probs @ V` in bf16. SDPA's fused
+kernel keeps the online-softmax accumulation in fp32 throughout. Copying a
+digit span verbatim is precisely the behaviour that loses first when the
+value-mixing loses precision. This explains the direction and the failure mode
+but has NOT been isolated; doing so needs an eager run with the probs@V matmul
+forced to fp32. Until then the mechanism is a conjecture and the 14-0 result
+is the fact.
+
+### What this does and does not invalidate
+
+DOES NOT invalidate the arm contrasts. Every arm inside one results file shares
+one backend, so quota-vs-SnapKV and quota-vs-multipliers are measured against
+the same degraded reference. FINDING 13's pooled n=600 comparisons, the sign
+tests and the arm ordering all stand.
+
+DOES invalidate the absolute levels. The paper reports a Qwen full-cache em of
+0.660. On this evidence the model's actual full-cache accuracy is ~0.96, and
+0.660 is an artefact of the measurement backend. Every Qwen em in the paper is
+depressed by an unknown amount, and the headroom between the compressed arms
+and the baseline is therefore misstated.
+
+UNKNOWN for Phi-3. The entire Phi-3 study also ran eager, because reading
+attention scores requires it. We have NOT measured the effect there. It must
+not be assumed equal, and it must not be assumed absent.
+
+### Why this is a result and not only a bug
+
+Attention-score eviction methods -- H2O, SnapKV, VATP and ours -- need the
+attention matrix to rank tokens, and reading it forces eager. So the backend
+that these methods require in order to be MEASURED is itself the one that
+costs accuracy. A paper in this family that reports a full-cache baseline from
+an eager run is comparing its compressed arms against a depressed reference.
+Our window-only scoring path is what makes the comparison possible at all: it
+produces `attn_window` without the matrix, so the eviction policy can run under
+SDPA. That is a stronger argument for the window path than the memory argument
+item 4 was originally about.
+
+### Required before the paper goes out
+
+1. Re-measure the Qwen headline under SDPA + window scoring so the reported
+   baseline is not an artefact. The three window arms transfer directly; h2o,
+   vatp and rc CANNOT (they need `attn_colsum`) and stay eager-only, which must
+   be disclosed.
+2. Test whether Phi-3 shows the same gap. One full-arm run, both backends.
+3. State the eager caveat explicitly wherever an absolute em is quoted.
