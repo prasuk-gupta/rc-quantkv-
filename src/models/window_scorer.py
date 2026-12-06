@@ -33,6 +33,17 @@ NUMERICAL CONTRACT. Verified against transformers 4.46.3
 and ``AttentionRecorder`` then casts that to float32 before summing. We
 reproduce every step including the float32 -> model dtype -> float32 round trip:
 dropping it shifts scores at the last ulp, which flips kept sets at near-ties.
+
+QUERIES ARE CAPTURED, NOT RECOMPUTED (contract window-v2). An earlier version
+re-ran ``q_proj`` on the last ``win`` hidden-state rows. That is algebraically
+identical but NOT numerically identical: in bf16 on tensor cores a
+``win x H @ H x H'`` GEMM tiles and accumulates differently from the
+``T x H @ H x H'`` GEMM the model itself ran, and the last-bit difference flips
+kept sets at near-ties. On real Qwen2.5-7B at 3000 tokens that produced 21
+kept-set mismatches in 240 comparisons (worst score delta 3.3e-02), while CPU
+fp32 and a 0.5B model passed at 1.9e-06 -- the signature of a dtype/GEMM-shape
+artefact rather than a logic error. We therefore hook ``q_proj``'s OUTPUT and
+slice the last ``win`` rows, which is the exact tensor the model produced.
 """
 
 from __future__ import annotations
@@ -52,7 +63,7 @@ __all__ = [
 
 # Bumped whenever the numerical contract changes, so a results row can record
 # which recompute produced it.
-WINDOW_SCORER_CONTRACT = "window-v1"
+WINDOW_SCORER_CONTRACT = "window-v2"
 
 
 def repeat_kv(x: torch.Tensor, n_rep: int) -> torch.Tensor:
@@ -82,7 +93,7 @@ def _apply_rope(module: nn.Module, q: torch.Tensor, cos: torch.Tensor, sin: torc
 
 def window_scores_from_cache(
     module: nn.Module,
-    hs_win: torch.Tensor,
+    q_win: torch.Tensor,
     cos_win: torch.Tensor,
     sin_win: torch.Tensor,
     key_cache: torch.Tensor,
@@ -94,18 +105,24 @@ def window_scores_from_cache(
 ) -> torch.Tensor:
     """Recompute one layer's ``attn_window`` as ``(total_len,)`` float32 on CPU.
 
-    ``hs_win`` is the post-layernorm hidden state for the last ``win`` positions
-    (what ``self_attn`` itself received), ``key_cache`` the layer's post-rotary
-    keys ``(1, kv_heads, total_len, head_dim)``.
+    ``q_win`` is ``q_proj``'s own output for the last ``win`` positions,
+    ``(1, win, num_heads * head_dim)``, BEFORE rotary embedding -- captured from
+    the model's forward, never recomputed (see the module docstring).
+    ``key_cache`` is the layer's post-rotary keys
+    ``(1, kv_heads, total_len, head_dim)``.
     """
-    if hs_win.shape[0] != 1:
-        raise ValueError(f"window scoring is batch-size-1 only, got B={hs_win.shape[0]}")
-    win = hs_win.shape[1]
+    if q_win.shape[0] != 1:
+        raise ValueError(f"window scoring is batch-size-1 only, got B={q_win.shape[0]}")
+    win = q_win.shape[1]
     if win > total_len:
         raise ValueError(f"window {win} exceeds sequence length {total_len}")
+    if q_win.shape[2] != num_heads * head_dim:
+        raise ValueError(
+            f"q_proj output has width {q_win.shape[2]}, expected num_heads*head_dim "
+            f"= {num_heads}*{head_dim} = {num_heads * head_dim}"
+        )
 
-    q = module.q_proj(hs_win)                                   # (1, win, heads*hd)
-    q = q.view(1, win, num_heads, head_dim).transpose(1, 2)     # (1, heads, win, hd)
+    q = q_win.view(1, win, num_heads, head_dim).transpose(1, 2)  # (1, heads, win, hd)
     q = _apply_rope(module, q, cos_win, sin_win)
 
     k = key_cache
@@ -166,7 +183,7 @@ class WindowAttentionRecorder:
 
     def reset(self) -> None:
         n = len(self.layers)
-        self.hs_win: list[torch.Tensor | None] = [None] * n
+        self.q_win: list[torch.Tensor | None] = [None] * n
         self.cos_win: list[torch.Tensor | None] = [None] * n
         self.sin_win: list[torch.Tensor | None] = [None] * n
         self.q_len: int = 0
@@ -180,6 +197,13 @@ class WindowAttentionRecorder:
             self._handles.append(
                 layer.self_attn.register_forward_pre_hook(self._make_pre_hook(idx), with_kwargs=True)
             )
+            q_proj = getattr(layer.self_attn, "q_proj", None)
+            if q_proj is None:
+                raise RuntimeError(
+                    f"layer {idx}: self_attn has no q_proj; window scoring needs the model's own "
+                    "query projection output and will not recompute it"
+                )
+            self._handles.append(q_proj.register_forward_hook(self._make_q_hook(idx)))
         self._install_probe_hook()
         return self
 
@@ -213,12 +237,30 @@ class WindowAttentionRecorder:
             win = min(self.snapkv_window, q_len)
             self.q_len = int(q_len)
             with torch.no_grad():
-                self.hs_win[layer_idx] = hidden[:, q_len - win :, :].detach().clone()
                 self.cos_win[layer_idx] = cos[:, q_len - win :, :].detach().clone()
                 self.sin_win[layer_idx] = sin[:, q_len - win :, :].detach().clone()
             return None
 
         return pre_hook
+
+    def _make_q_hook(self, layer_idx: int) -> Callable:
+        """Keep the last ``win`` rows of the query projection the MODEL computed.
+
+        Hooking the output rather than re-running ``q_proj`` on a slice is what
+        makes this byte-identical to eager in bf16; see the module docstring.
+        """
+
+        def q_hook(module: nn.Module, args: tuple, output: torch.Tensor) -> None:
+            if output.ndim != 3 or output.shape[0] != 1:
+                raise ValueError(
+                    f"layer {layer_idx}: expected q_proj output (1, q_len, width), got {tuple(output.shape)}"
+                )
+            q_len = output.shape[1]
+            win = min(self.snapkv_window, q_len)
+            with torch.no_grad():
+                self.q_win[layer_idx] = output[:, q_len - win :, :].detach().clone()
+
+        return q_hook
 
     def _install_probe_hook(self) -> None:
         idx = self.probe_layer_idx
@@ -261,13 +303,13 @@ class WindowAttentionRecorder:
         head_dim = getattr(cfg, "head_dim", None) or cfg.hidden_size // num_heads
         out: list[torch.Tensor] = []
         for i, layer in enumerate(self.layers):
-            if self.hs_win[i] is None:
+            if self.q_win[i] is None:
                 raise RuntimeError(f"layer {i} was not recorded; run the forward inside this recorder")
             k = keys[i]
             out.append(
                 window_scores_from_cache(
                     layer.self_attn,
-                    self.hs_win[i],
+                    self.q_win[i],
                     self.cos_win[i],
                     self.sin_win[i],
                     k,
