@@ -402,12 +402,13 @@ time. One of their four tiers does store tokens at reduced precision, and
 their finding there is the sharpest available contrast with ours: $8$-bit
 storage at a $5\%$ eviction rate drops accuracy from $58$ to $20\%$, which
 they read as reasoning tokens being unusually precision-sensitive. Our INT4
-result is the opposite sign, and the two are not in conflict: a
-chain-of-thought token must survive arithmetic performed on it, whereas a
-retrieved record id must only survive being copied out. Which of those a
-workload looks like is a better predictor of whether low-bit storage is
-safe than the bit width is. Two further things separate their setting
-from ours. Its selection signal is
+measurement is a null rather than a gain, so the two findings do not
+conflict; they also are not directly comparable, differing in bit width,
+model, task and harness at once. We offer one conjecture about why they
+might differ, and label it as such: a chain-of-thought token has
+arithmetic performed on it downstream, whereas a retrieved record id need
+only survive being copied out. Nothing in either paper tests that reading.
+Two further things separate their setting from ours. Its selection signal is
 cumulative attention, so it is not structure-aware in the sense this paper
 means, despite the word semantics in its title; and because it relocates
 tokens rather than choosing among them under a fixed budget, the

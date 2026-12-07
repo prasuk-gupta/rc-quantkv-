@@ -30,11 +30,17 @@ detectable $-0.080 \pm 0.076$ for $9.45\times$. INT2 costs $-0.220 \pm
 0.140$ and $-0.400 \pm 0.148$ respectively and is not a viable axis on this
 task.
 
-\emph{The benefit scales with schema density and vanishes without it.}
+\emph{The benefit scales with schema density.}
 Across eight serialisations the retention advantage over SnapKV correlates
 with delimiter density at $r = 0.72$ ($\rho = 0.76$, $n = 8$) and falls to
 $-0.022$ on csv, the least structured format. The hypothesis
-predicted where the method would stop helping, and it stopped there.
+predicted where the method would stop helping, and it stopped there. We
+stop short of saying the benefit vanishes without structure. The lowest
+density at which we can measure answer accuracy on a task the model can
+actually perform is $0.150$, and a residual advantage of $+0.140$
+$[+0.066, +0.214]$ remains there at a $30\%$ budget
+(Section~\ref{sec:results:lowdensity}). A genuine zero-markup control
+is not something we ran.
 
 \emph{The per-token attention bias that motivates this literature does not
 replicate on our model, yet the method works.} Exposure-normalised
