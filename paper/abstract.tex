@@ -21,7 +21,11 @@ does cost $0.080 \pm 0.076$). The advantage tracks delimiter density across eigh
 evaluations on Qwen2.5-7B-Instruct across three prompt seeds ($n = 600$
 per cell), reservation beats SnapKV in every budget--precision cell, and at
 a $5\%$ budget ($19.95\times$ compression) it wins on $73$ prompts and
-loses on $2$. We further report
+loses on $2$. A windowed rescoring extends the comparison to $16{,}384$
+tokens, where the advantage persists but does not measurably grow, and
+incidentally shows that eager attention---assumed in this literature to
+cost only memory---costs Qwen $0.28$ exact match on an \emph{uncompressed}
+cache, so eager-measured baselines may be understated. We further report
 that the per-token attention bias assumed in this literature does not
 replicate on our model, and give the budget-share mechanism that the
 evidence supports.

@@ -340,6 +340,16 @@ $4{,}096$ prompt tokens, across three independent prompt seeds of $200$
 prompts each: $15{,}600$ further evaluations. Table~\ref{tab:seeds}
 reports the pooled result at $n = 600$ per cell.
 
+One caveat on that table is established later and we flag it here rather
+than let a reader meet it as a contradiction. Its accuracies were measured
+under eager attention, which Section~\ref{sec:results:backend} shows
+depresses Qwen's absolute accuracy by roughly $0.30$ even on an
+uncompressed cache. The full-cache $0.655$ below is therefore an eager
+measurement and not this model's ceiling; the same prompts score $0.960$ on
+a fused backend. The \emph{comparisons} in the table are unaffected, for
+reasons given in that section, and its effect sizes are if anything
+conservative.
+
 The ordering quotas $>$ multipliers $>$ SnapKV holds in all $24$ cells
 (four budgets $\times$ two precisions $\times$ three seeds). The seeds are
 not interchangeable draws of equal difficulty---full-cache accuracy is
@@ -378,10 +388,13 @@ significant advantage on Qwen at the same budget against the same
 baseline. The most likely explanation is not a contradiction but a boundary
 condition: their context is $16{,}384$ tokens and ours is $4{,}096$, and
 their own role-density argument predicts that the policy gain is bounded by
-how much budget the over-attended role occupies. We cannot settle this
-without matching their context, which Section~\ref{sec:conclusion:limits}
-records as the principal open item. We claim a context- and
-corpus-dependent boundary on their negative result, not a refutation of it.
+how much budget the over-attended role occupies.
+Section~\ref{sec:results:longctx} tests that explanation at their own
+context length and does not support it: the disagreement persists at
+$16{,}384$ tokens, and context length has no detectable effect on the size
+of our advantage. We claim a corpus-dependent boundary on their negative
+result, not a refutation of it, and we no longer offer context length as
+the reason for it.
 
 \paragraph{Analysis protocol.}
 The three-seed design was fixed in the experiment configuration before any
@@ -396,6 +409,181 @@ the family to $48$ tests to cover both looks gives a threshold of
 $0.00104$, which every cell in Table~\ref{tab:seeds} still clears; and the
 one cell whose significance changed between the two looks is cleared by the
 third seed alone, without pooling, at $p = 6.1\mathrm{e}{-}05$.
+
+\subsection{Long context}
+\label{sec:results:longctx}
+
+\input{tab_longctx}
+
+Every result above is at $1{,}800$ or $4{,}096$ prompt tokens, and
+Section~\ref{sec:results:seeds} identified the resulting gap with the
+antecedent work's $16{,}384$ as the one limitation we expected to change a
+headline reading. This section closes it. The result is narrower than our
+prior but it is a result rather than an open item.
+
+\paragraph{Why it was blocked, and what unblocked it.}
+Every policy here needs attention scores, and an eager attention
+implementation materialises the full $(\mathrm{heads} \times q \times k)$
+tensor whether or not the scores are requested, which put $16{,}384$ tokens
+beyond our accelerators. The three policies compared here---SnapKV, role
+multipliers and role quotas---score tokens only from a short observation
+window at the end of the prompt, so they read only the last few query rows
+of that tensor. Those rows can be recomputed from the queries at those
+positions and the cached post-rotary keys, at a cost linear rather than
+quadratic in prompt length. Two parity gates licence the substitution, both
+fixed before the data existed. First, with the model held in eager mode in
+both arms so that only the scoring path differs, the recomputed window
+scores reproduce the eager ones and the resulting kept sets are identical
+in $120$ of $120$ comparisons, with a worst-case relative score difference
+of exactly zero. Second, swapping the prefill backend from eager to SDPA
+leaves the selected tokens unchanged, at Jaccard $1.0000$ on all $120$
+comparisons. Measured incidentally: SDPA with window scoring runs the same
+prompts at $1.6$\,s against eager's $4$\,s and reaches $16{,}384$ tokens
+with no allocator pressure, where eager at $4{,}096$ already thrashes.
+
+A scope limit follows and we state it rather than let the arm count drift:
+window scoring produces the windowed score only, so H2O, VATP and the
+score-reweighting variant that need a full column sum are \emph{absent}
+from this section. The long-context comparison covers four arms where
+Section~\ref{sec:results:main} covers eight, it is Qwen-only---Phi-3-mini's
+attention module computes its rotary embedding internally, so our
+recomputation cannot read the cosine and sine it needs, and we refuse
+rather than score approximately---and it is a single seed at $n=50$.
+
+\paragraph{A fixed fraction is not a fixed cache.}
+The obvious comparison is wrong and we report it only to dismiss it. At a
+$5\%$ budget a $4{,}096$-token prompt retains about $207$ tokens and a
+$16{,}384$-token prompt about $819$: four times as many. On a
+fixed-fraction grid SnapKV's accuracy at $5\%$ therefore \emph{rises} from
+$0.020$ to $0.420$ as context grows, from the extra cache alone, and every
+arm crowds the full cache's ceiling. That table conflates context length
+with cache size and cannot support any claim about context.
+Table~\ref{tab:longctx} instead holds the absolute retained-token count
+equal. As an internal check the two independent $16{,}384$-token runs
+overlap in one cell and agree exactly, at $0.420$ for SnapKV and $0.740$
+for quotas.
+
+\paragraph{The ordering survives; the amplification we expected does not.}
+At the two larger caches quotas beat SnapKV by $+0.320$ and $+0.300$, at
+$p = 4\mathrm{e}{-}04$ and $p = 3\mathrm{e}{-}04$. Taking the correction
+family as four caches $\times$ three pairwise contrasts, these two cells
+are the only ones of twelve that clear the Bonferroni threshold $0.0042$.
+What does not clear it: quotas over multipliers at $16{,}384$ reaches only
+$p = 0.0074$ and $p = 0.0225$, and multipliers over SnapKV is not
+significant at any cache there, its best cell being $p = 0.0703$. We read
+the latter as power and not as a reversal, because the same contrast is
+decisively significant at $4{,}096$ on $n = 600$
+(Table~\ref{tab:seeds}); $n = 50$ cannot resolve an effect of that size.
+The supported statement is therefore the narrow one: the role-conditional
+advantage over SnapKV is not an artefact of short context, and the full
+three-way ordering at $16{,}384$ tokens is not established.
+
+We expected more than that, and did not get it. Both the antecedent work's
+role-density argument and our own budget-share mechanism predict that the
+gain should \emph{grow} with context, and the means in
+Table~\ref{tab:longctx} invite that reading: the quota-minus-SnapKV gain
+goes from $+0.120$ to $+0.300$ in the bottom row. That is a difference of
+differences, which neither within-context test addresses. Tested directly,
+with the $4{,}096$- and $16{,}384$-token prompts treated as linked---they
+are the same needle in a longer haystack, and $50$ of $50$ index-matched
+prompts share the same answer---a prompt-level paired difference-in-differences
+with a $20{,}000$-draw sign-flip permutation test gives $p = 0.116$,
+$0.133$, $0.724$ and $0.033$ across the four caches. One cell of four
+reaches $p < 0.05$ uncorrected and fails the four-test threshold $0.0125$,
+and two of the four trend in the opposite direction. At $n = 50$ we cannot
+detect any effect of context length on the size of the advantage, in either
+direction, and we decline to hint at one.
+
+\paragraph{Relation to the antecedent work, revisited.}
+Section~\ref{sec:results:seeds} left our disagreement with
+\cite{mandal2026adaptive} as a possible boundary condition that we could
+not distinguish from a contradiction without matching their context. We now
+can. Their protocol uses fractional budgets, so the protocol-matched
+comparison is the fixed-fraction grid, which is invalid for the length
+question above but correct for this one. At their $5\%$ budget and their
+$16{,}384$ tokens, quotas beat SnapKV by $+0.320$, winning on $18$ prompts
+and losing on $2$ at $p = 0.0004$; at $10\%$ the margin is $+0.200$ at
+$p = 0.0063$, which does not clear $0.0042$. The two larger budgets sit at
+the full cache's ceiling and cannot separate any pair of arms. So the
+disagreement holds at their own context length and rests on one
+strongly-supported cell. What we withdraw is the \emph{explanation} we
+offered for it: the $4{,}096$-versus-$16{,}384$ gap is not supported as the
+reason their Qwen result and ours differ. That is "not supported" and not
+"ruled out", which one seed cannot carry. The budget-share mechanism of
+Section~\ref{sec:results:mechanism} remains the explanation the evidence
+favours.
+
+\subsection{The attention backend is not neutral}
+\label{sec:results:backend}
+
+\input{tab_backend}
+
+The backend substitution above was a means to an end, and it exposed
+something we had not looked for and have not seen reported. We record it
+because it bears on every absolute accuracy figure we give for Qwen, and
+because it applies to any study in this family that compares a compressed
+cache against an uncompressed baseline measured under eager attention.
+
+The \textsc{full} arm evicts nothing. It is the uncompressed cache, so its
+accuracy should not depend on how attention is computed. Before comparing
+anything we verified the inputs were the same documents: $50$ of $50$
+prompts match on both gold answer and total cache bytes, the latter being a
+token count. On those documents Qwen2.5-7B answers $0.680$ of questions
+under eager attention and $0.960$ under SDPA, disagreeing on $14$ prompts
+in one direction and $0$ in the other, with the failures concentrated in
+verbatim copying of digit strings. Phi-3-mini is clean: $0.840$ under both,
+with $0$ disagreements in either direction, which also establishes that
+requesting attention scores costs that model nothing. We did not isolate
+the cause. Qwen and Phi-3 differ here in dtype, context length, grouped-query
+attention and parameter count simultaneously, and naming a mechanism would
+exceed the evidence.
+
+Two consequences, separated because they are not equally severe.
+
+First, \emph{absolute} accuracy levels for Qwen in this paper come from
+eager prefills and are depressed by roughly $0.30$ at the full cache.
+Table~\ref{tab:seeds} is affected throughout, and its full-cache $0.655$
+should be read as an eager measurement rather than as this model's ceiling.
+We label rather than restate: the banked numbers are what those runs
+measured, and re-running $15{,}600$ evaluations to relabel them would not
+change a single comparison.
+
+Second, and more important, the \emph{contrasts} are sound. Both arms of
+every comparison share one backend within one results file, and the parity
+gate above showed the two backends select identical tokens, so the
+comparison is internally valid by construction. Internal validity does not
+by itself guarantee that the measured \emph{gap} is backend-independent, so
+we tested that too, pairing by prompt across the two backends. The
+quota-minus-SnapKV gain is $+0.100$ under eager against $+0.240$ under
+SDPA at a $5\%$ budget, and $+0.220$ against $+0.320$ at $10\%$, at
+$p = 0.065$ and $p = 0.431$. Neither approaches significance, so we detect
+no distortion of effect size; and the direction of both point estimates is
+that eager \emph{understates} the advantage. The natural concern---that our
+headline separation is a backend artefact---is contradicted by the sign of
+the discrepancy, which is a stronger answer than a null would have been. At
+$n = 50$ across two cells this bounds the concern rather than eliminating
+it, and both signs agreeing means a real but modest difference remains
+compatible with these data.
+
+\paragraph{Low-bit storage on the clean backend.}
+Because the INT4 evidence in Section~\ref{sec:results:quant} was collected
+under eager prefills, we repeated the low-budget Qwen cells on SDPA with
+window scoring, verifying from the stored provenance that all $700$ rows
+carry the intended backend, scorer and dtype. Quotas beat SnapKV at
+$p = 0.0005$ and $p = 0.0010$ under INT4 and at $p = 0.0005$ and
+$p = 0.0009$ under fp16, all four clearing the $0.0042$ threshold for that
+run's twelve-test family, with INT4 costing at most two prompts in fifty in
+any cell while taking compression from $19.95\times$ to $35.84\times$. The
+INT4 claim therefore no longer rests on eager rows at these budgets;
+budgets of $20\%$ and $30\%$ remain eager-only and keep the label above.
+Two checks came free and are worth recording. The fp cells of this run
+reproduce the earlier anchor run exactly, to three decimals in every cell,
+from a separate process on a different day, which is the only direct
+evidence of run-to-run determinism we have. And token retention is
+\emph{identical} between fp16 and INT4 in all six arm--budget cells:
+quantization changes how a surviving entry is stored and never which
+entries survive, so retention must be invariant under it, and it measures
+as exactly invariant rather than merely close.
 
 \subsection{The premise does not replicate}
 \label{sec:results:bias}

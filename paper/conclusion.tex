@@ -75,13 +75,19 @@ Generality is therefore not established.
 % It is restated here, where it belongs, and its consequence for deployment
 % is named rather than left implied.
 The scoring requirement carries a cost this study measures in memory saved
-but not in memory spent. Every policy evaluated here, ours and the
+but not in memory spent. In the main experiments every policy, ours and the
 baselines alike, needs the attention matrix as an explicit tensor, which a
 fused FlashAttention-style kernel never materialises; attention must
-therefore run in eager mode, which raises peak memory substantially. A
-deployed system would need the scores produced by a kernel that computes
-them cheaply alongside the fused attention, and no such kernel is
-implemented or benchmarked here. We therefore present this work as an
+therefore run in eager mode, which raises peak memory substantially. That
+requirement is weaker than we first stated, and
+Section~\ref{sec:results:longctx} is where it gives way: a policy that
+scores only from an end-of-prompt window needs just the last few query rows
+of the matrix, and those can be recomputed from the cached keys at linear
+cost on top of a fused prefill. The relaxation covers SnapKV and both
+role-conditional policies but not the full-column-sum baselines, so it
+narrows the requirement rather than removing it. A deployed system would
+still need per-token scores produced cheaply alongside fused attention for
+those, and no such kernel is implemented or benchmarked here. We therefore present this work as an
 algorithmic study of how role information should control cache allocation,
 not as a deployment-ready system, and we report no latency or throughput
 measurements to support a deployment claim.
@@ -98,26 +104,28 @@ With predicted rather than oracle labels we can show a significant
 retention advantage over SnapKV but not a significant end-to-end accuracy
 advantage. The deployable result is therefore inconclusive.
 
-Context length is the principal open item, and it is the one
-limitation we expect to change the interpretation of a headline result.
-Phi-3 prompts are capped at $1{,}800$ tokens by that model's
-$2{,}047$-position sliding window; the Qwen replication runs at $4{,}096$.
-The antecedent work evaluates at $16{,}384$, and reports no gain on Qwen at
-a $5\%$ budget where we measure a large one. Their own role-density
-argument---that the policy gain is bounded by the share of budget the
-over-attended role occupies---predicts that this gap should narrow as
-context grows and schema tokens become a smaller fraction of the prompt.
-Our disagreement with them may therefore be a boundary condition rather
-than a contradiction, and we cannot distinguish the two without matching
-their context.
+Context length is no longer the principal open item, but what replaced it
+is narrower than what we hoped to report. Phi-3 prompts are capped at
+$1{,}800$ tokens by that model's $2{,}047$-position sliding window and the
+Qwen replication runs at $4{,}096$, so the antecedent work's $16{,}384$ was
+unreachable for us until we replaced full-matrix scoring with a windowed
+recomputation. Section~\ref{sec:results:longctx} reports the outcome. Two
+things in it limit what the long-context evidence can carry. It covers four
+arms rather than eight, because only the window-scored policies survive the
+substitution, and it is Qwen-only at $n=50$ on a single seed, because
+Phi-3's attention module computes its rotary embedding internally where our
+recomputation cannot reach it. Within those limits the role-conditional
+advantage over SnapKV holds at $16{,}384$ tokens, and our prior
+expectation---that it would \emph{grow} with context---is not supported.
 
-That test is not merely unrun; it is blocked by the same constraint named
-above. Every policy here needs the attention matrix as an explicit tensor,
-and eager attention materialises the full $(\mathrm{heads} \times q \times
-k)$ matrix whether or not the scores are requested, which at $16{,}384$
-tokens exceeds the memory of the accelerators available to us by a wide
-margin. Section~\ref{sec:conclusion:future} sets out the route we have
-designed but not yet implemented.
+The substitution also cost us a clean reading of our own absolute numbers.
+Section~\ref{sec:results:backend} reports that eager attention depresses
+Qwen's accuracy by roughly $0.30$ even with the cache intact, which means
+every absolute Qwen figure in this paper is an eager measurement and
+understates the model. We label those numbers rather than restate them, and
+we show that the comparisons built on them are internally valid and
+conservative in direction; but a study designed today would prefill on a
+fused backend throughout, and ours did not.
 
 Finally, a binary outcome at $n = 50$ yields wide intervals throughout the
 Phi-3 results, and several comparisons there are reported as inconclusive
@@ -129,21 +137,29 @@ strengthening the Phi-3 claims.
 \subsection{Future work}
 \label{sec:conclusion:future}
 
-The most direct next step is the long-context test named in
-Section~\ref{sec:conclusion:limits}, and the obstacle is tractable. The
-three policies compared there---SnapKV, role multipliers and role
-quotas---all score tokens from a short observation window at the end of the
-prompt, and therefore read only the last few query rows of the attention
-matrix. Those rows can be recomputed from the queries at those positions
-and the cached post-rotary keys at a cost linear rather than quadratic in
-prompt length, which removes the memory barrier entirely. The cost is that
-the prefill must then run on a fused attention backend, which perturbs the
-cache and the hidden states rather than only the scores, so a matched
-re-run of the $4{,}096$-token anchor on the new backend is required before
-any $8{,}192$- or $16{,}384$-token figure can be compared against the
-results reported here. We have specified that path and its correctness
-checks but not executed it, and we flag it as the single most informative
-experiment remaining.
+The long-context test that earlier drafts of this paper flagged as the
+single most informative experiment remaining has since been run, and
+Sections~\ref{sec:results:longctx} and~\ref{sec:results:backend} report it.
+What it leaves open is power rather than feasibility. Three cells there
+turn on $n = 50$ at a single seed: quotas over multipliers at $16{,}384$
+tokens, which reaches $p = 0.0074$ and fails a twelve-test correction; the
+difference-in-differences against context length, where one cell of four
+reaches $p = 0.033$ and two trend the other way; and the backend effect on
+effect sizes, where both point estimates favour the fused backend at
+$p = 0.065$ and $p = 0.431$. Each would be settled by the same cheap
+intervention, two further prompt seeds at $16{,}384$ tokens, which would
+take $n$ to $150$ per cell and roughly halve those standard errors. We
+report them as undetermined rather than as nulls.
+
+A second item is now more interesting than it was. The eager-attention
+deficit of Section~\ref{sec:results:backend} appeared on Qwen2.5-7B and not
+on Phi-3-mini, and those two models differ simultaneously in dtype, context
+length, grouped-query attention and parameter count. Isolating which of
+those matters is a small experiment---a backend comparison on one model
+with one factor varied at a time---and it would establish whether published
+baselines in this literature that were measured under eager attention are
+systematically understated. We think that is the most useful thing a reader
+could take from this paper's methodology.
 
 Beyond that, replication on
 Llama-3.1-8B-Instruct~\cite{grattafiori2024llama3} remains the right place

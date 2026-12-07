@@ -1,0 +1,37 @@
+% The attention-backend effect, items 4 and 15-17.
+% Sources: r2_qwen7b_main.jsonl (eager, banked), anchor_sdpa_4k.jsonl and
+%          int4_sdpa_4k.jsonl (SDPA), phi3_eager_none.jsonl and
+%          phi3_sdpa_none.jsonl (Phi-3 control).
+% The `full' arm evicts nothing, so every cell measures the same quantity:
+% how often the model answers with its cache intact. Documents verified
+% identical (50/50 matching gold_answer and full_kv_bytes) before comparing.
+% Lower block pairs by sample_id across backends; perm. p is a 20,000-draw
+% sign-flip test on the per-prompt gain. See docs FINDING 15 and FINDING 17.
+% HAND-WRITTEN, not emitted by make_paper_tables.js.
+\begin{table}[t]
+\caption{The attention backend changes accuracy on an \emph{uncompressed}
+cache. The \textsc{full} arm evicts nothing, so each row of the upper block
+measures the same quantity on the same documents and should be invariant to
+how attention is computed. It is not, on Qwen. Lower block: the per-prompt
+quota-minus-SnapKV gain under each backend, on the $50$ prompts the two
+backends share.}
+\label{tab:backend}
+\centering
+\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Model & Backend & $n$ & Full-cache EM \\
+\midrule
+Qwen2.5-7B & eager & 50 & 0.680 \\
+Qwen2.5-7B & eager & 200 & 0.660 \\
+Qwen2.5-7B & SDPA & 50 & \textbf{0.960} \\
+Phi-3-mini & eager & 50 & 0.840 \\
+Phi-3-mini & SDPA & 50 & 0.840 \\
+\midrule
+Budget & eager & SDPA & perm.\ $p$ \\
+\midrule
+$5\%$ & $+0.100$ & $+0.240$ & 0.065 \\
+$10\%$ & $+0.220$ & $+0.320$ & 0.431 \\
+\bottomrule
+\end{tabular}
+\end{table}

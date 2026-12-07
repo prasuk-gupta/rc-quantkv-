@@ -386,7 +386,14 @@ ungated checkpoint that fits a single free-tier NVIDIA T4 ($16$\,GB) under
 that requirement. This is a real limitation of all score-based eviction, not
 an artefact of our harness: a deployed system would need the scores to be
 produced by a kernel that computes them cheaply alongside the fused
-attention. Qwen2.5-0.5B-Instruct~\cite{qwen2024qwen25}
+attention. One qualification, developed in
+Section~\ref{sec:results:longctx}: the requirement binds on policies that
+need a full column sum over $A$, but a policy that scores only from an
+end-of-prompt window reads a handful of query rows, and those can be
+recomputed from the cached post-rotary keys at linear cost on top of a
+fused prefill. We use that route for the long-context experiments and
+retain eager prefills everywhere else, so the numbers in this section are
+unaffected by it. Qwen2.5-0.5B-Instruct~\cite{qwen2024qwen25}
 served as a CPU pilot for pipeline validation only, the probe training
 loop, the apportionment arithmetic and the quantizer were all debugged
 against it, and we report its attention-bias measurement in

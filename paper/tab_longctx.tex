@@ -1,0 +1,33 @@
+% Long-context result on Qwen2.5-7B-Instruct, item 4.
+% Sources: anchor_sdpa_4k.jsonl (4,096) and longctx_sdpa_16k_matched.jsonl
+%          (16,384), both SDPA prefill with window-only scoring (window-v2),
+%          oracle roles, fp storage, seed 1234, n = 50 per cell.
+% The two context lengths hold the ABSOLUTE kept-token count equal, which is
+% why the 16k budgets are 0.0126/0.0252/0.0504/0.0756 rather than round
+% fractions. See docs FINDING 14.
+% HAND-WRITTEN, not emitted by make_paper_tables.js.
+\begin{table}[t]
+\caption{Matched-cache comparison across context length on
+Qwen2.5-7B-Instruct. Each row holds the number of \emph{retained} tokens
+fixed, so the two halves differ in context length and not in cache size.
+Exact-match accuracy, $n=50$ per cell, single seed. The last column gives
+the exact two-sided sign test for quotas against SnapKV at $16{,}384$
+tokens; with the $12$-test family of Section~\ref{sec:results:longctx} the
+Bonferroni threshold is $0.0042$, which the lower two rows clear and the
+upper two do not.}
+\label{tab:longctx}
+\centering
+\small
+\begin{tabular}{@{}lccccccr@{}}
+\toprule
+& \multicolumn{3}{c}{$4{,}096$ tokens} & \multicolumn{3}{c}{$16{,}384$ tokens} & \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+Kept & SnapKV & Mult. & Quota & SnapKV & Mult. & Quota & $p$ (16k) \\
+\midrule
+$\sim207$  & 0.020 & 0.040 & \textbf{0.260} & 0.020 & 0.020 & \textbf{0.120} & 0.0625 \\
+$\sim414$  & 0.320 & 0.400 & \textbf{0.640} & 0.140 & 0.220 & \textbf{0.280} & 0.0391 \\
+$\sim828$  & 0.580 & 0.760 & \textbf{0.840} & 0.420 & 0.520 & \textbf{0.740} & 0.0004 \\
+$\sim1242$ & 0.800 & 0.900 & \textbf{0.920} & 0.540 & 0.660 & \textbf{0.840} & 0.0003 \\
+\bottomrule
+\end{tabular}
+\end{table}
