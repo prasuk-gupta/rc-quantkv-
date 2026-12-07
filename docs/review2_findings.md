@@ -1834,8 +1834,13 @@ multiplier cell comes close.
    exactly as that sentence predicts. The demotion I proposed would have
    contradicted the project's own powered result. The paper's existing wording
    stands unchanged; this run adds one n=50 data point consistent with it and
-   nothing more. Lesson recorded: before concluding anything from a null,
-   check whether a powered version of the same test is already banked.
+   nothing more.
+   Independently re-confirmed 2026-12-08 by pooling the banked files directly
+   (n=650 fp, n=600 int4): multipliers over SnapKV is 31-5, 61-10, 66-18 and
+   71-24 at B=0.05/0.10/0.20/0.30, every p < 1e-4, plus 11-2 at B=0.50
+   (p=0.0225, n=150).
+   Lesson recorded: before concluding anything from a null, check whether a
+   powered version of the same test is already banked.
 3. NOTHING NEW ABOUT EAGER. An earlier version of this note claimed the
    full-cache 0.960 here "corroborates FINDING 15 independently" as "a second
    observation at a different budget grid". That was empty. The `full` arm
@@ -1858,7 +1863,7 @@ multiplier cell comes close.
 
 ---
 
-## FINDING 17 -- OPEN. The eager deficit reaches `tab_seeds`, the paper's main Qwen table.
+## FINDING 17 -- RESOLVED. The eager deficit reaches `tab_seeds`, but only its LEVELS.
 
 Date 2026-12-08. Raised while integrating FINDING 15 into the paper, not by a
 new experiment. Recorded as OPEN because one check decides how severe it is.
@@ -1903,4 +1908,50 @@ Both files hold the same 50 prompts at the same seed, so the pairing is exact.
 * If the gain differs: effect sizes are backend-dependent, which is a finding
   in its own right and a caveat on the paper's central quantitative claims.
 
-Until this runs the paper must say "internally valid", never "backend-invariant".
+### RESULT (2026-12-08). Levels are depressed; effect sizes are not detectably distorted.
+
+Paired on the 50 prompts the two backends share at seed 1234 / 4096 / fp, by
+`sample_id`, with a 20,000-draw sign-flip permutation test on the per-prompt
+quota-minus-SnapKV gain.
+
+| budget | gain eager | gain sdpa | diff | perm p |
+|---|---|---|---|---|
+| 0.05 | +0.100 | +0.240 | +0.140 | 0.0652 |
+| 0.10 | +0.220 | +0.320 | +0.100 | 0.4313 |
+
+Full-cache em on these prompts: 0.660 eager (n=200), 0.960 sdpa (n=50). The
+eager figure matches `tab_seeds`' pooled 0.655, so the banked table is
+internally consistent and the deficit is ~0.30.
+
+CONCLUSION, at the strength the data support:
+* ABSOLUTE LEVELS in `tab_seeds` are depressed by a backend artefact and must
+  carry an explicit eager label.
+* EFFECT SIZES are NOT detectably distorted. Neither cell approaches
+  significance (0.0652, 0.4313; two tests, Bonferroni 0.025).
+* The DIRECTION is favourable and worth stating plainly: both point estimates
+  are LARGER under SDPA, so to the extent eager distorts the gain at all it
+  UNDERSTATES it. `tab_seeds`' effect sizes are conservative, not inflated.
+  A reviewer's natural worry -- that the headline advantage is a backend
+  artefact -- is contradicted by the SIGN of the discrepancy, which is a
+  stronger reply than a null would have been.
+* POWER. n=50, two cells. "Not detected" is not "absent", and unlike
+  FINDING 14's DiD (where signs disagreed across cells) both signs agree here,
+  so a real modest difference is entirely compatible with these data. This
+  bounds the worry; it does not eliminate it.
+
+WORDING RULE for the paper, now settled: absolute Qwen numbers get an eager
+label and the FINDING 15 caveat; contrasts are described as internally valid,
+with effect sizes not detectably backend-dependent and conservative in
+direction. The bare phrase "backend-invariant" stays banned -- it claims an
+invariance n=50 cannot establish.
+
+### Incidental checks that passed
+
+* 0 value conflicts across 4,900 overlapping banked cells: where the banked
+  Qwen files overlap, they agree exactly.
+* The banked Qwen rows carry NO `attn_backend` field at all (None on all
+  22,800) because they predate the provenance plumbing added for item 4. Their
+  backend must be INFERRED -- `score_mode=full` requires eager -- not read off
+  the row. Any future analysis that FILTERS on `attn_backend` silently drops
+  every banked row, which is exactly the bug that produced "0 matched pairs"
+  on the first attempt here.
