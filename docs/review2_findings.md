@@ -2031,3 +2031,85 @@ read; they are replaced with the measured ones. Separately, the banked
 4096-token Qwen rows that carry no `gpu` field have a prefill median of
 3.734 s against the L4-labelled rows' 3.728 s, which is consistent with those
 rows also being L4 and is weak evidence for treating them as such.
+
+### FINDING 18, corrections and completion
+
+Four claims above were checked properly and three of them were wrong or
+unsupported. The sign-change result survives; the supporting reasoning did
+not. Also: item 7's peak memory is **not** open. The row schema already
+carries `probe_seconds`, `prefill_peak_memory_mb` and `peak_memory_mb`
+(src/eval/needle.py:974-978, under a comment naming item 7), and every
+Review-2 run records them. The earlier claim that peak memory "is not on the
+rows" was read off the older headline file only.
+
+**Correction 1 — probe latency is measured, not bounded.** The matched
+probe-versus-oracle delta above was computed from
+`results/ablation_Phi-3-mini-4k-instruct.jsonl`, which predates
+`probe_seconds`. That delta measures prefill noise and says nothing about the
+probe. Measured directly instead: median 5.36 ms on `r2_id_phi3.jsonl`
+(n=1400, L4), 5.30 ms on `r2_probe_wide.jsonl` (n=2000), 5.29 ms on
+`r2_probe_keyquota.jsonl` (n=1400). That is 0.6% of the prefill it rides on,
+and the agreement to two decimals across three runs is what a fixed-cost
+linear layer should look like.
+
+**Correction 2 — prefill is not independently arm-invariant.** On the Qwen
+runs `prefill_seconds` is byte-identical across all arms for all 200 prompts
+(max spread 0.0000 s): it is measured once per prompt and copied to each arm's
+row. So it cannot show a compression cost by construction, and the earlier
+sentence claiming the measurement "confirms it rather than assuming it" was
+false. The Phi-3 file differs, with only 90 of 140 prompts identical and a
+spread up to 0.518 s, because prefill there is re-run per precision group;
+that spread is prefill noise, not an arm effect. The defensible claim is the
+structural one: compression runs after the prefill, so it cannot enter it.
+
+**Correction 3 — the throughput sign change is not an output-length
+artefact.** Compressed arms emit a median of 10 generated tokens against the
+full arm's 11, so the tok/s ratio could have been a length artefact. Restricted
+to pairs that generated *exactly* the same number of tokens, the pattern is
+unchanged: Qwen L4 4096 +18.1% (354 pairs), Qwen L4 16k +79.4% (173 pairs),
+Phi-3 T4 1800 -3.9% (146 pairs). Seconds-per-token ratios agree in sign and
+magnitude (0.847, 0.557, 1.040). The finding stands.
+
+**Correction 4 — context length is now isolated from backend.** The table
+above compared an eager 4,096 run against an SDPA 16k run, so backend and
+context moved together. `anchor_sdpa_4k.jsonl` is L4 + SDPA + 4,096 and has a
+full arm, which fixes it:
+
+| L4, SDPA | B=0.05 | B=0.10 | B=0.20 | B=0.30 |
+|---|---|---|---|---|
+| 4,096 tokens | +19.4% | +18.4% | +16.8% | +15.4% |
+| 16,384 tokens | +97.4% | +92.6% | +79.2% | +61.6% |
+
+n=50 per cell. Backend held fixed, the rise with context survives. And the
+eager L4 4,096 cells (+19.0%, +17.5%) sit on top of the SDPA ones (+16.8%,
++15.4%), so the backend barely affects decode throughput even though it
+strongly affects prefill.
+
+**New: quantization time, matched on (sample_id, arm, budget, role source).**
+INT4 adds a median +60.4 ms to the compression step on Qwen L4 (26.5 ms to
+86.4 ms, 350 pairs) and +78.3 ms on Phi-3 T4 (39.0 ms to 124.6 ms, 400
+pairs); INT2 adds +81.9 ms. Quantization is therefore the *dominant* cost of
+the compression step, two to three times the eviction and allocation it
+follows. Reported because item 7 asks for it, and it is the one overhead
+component where our method's cheapest configuration is not the fastest.
+
+**New: peak memory.** Median MB, fp cells:
+
+| run | prefill peak | decode peak, full | decode peak, compressed | saved |
+|---|---|---|---|---|
+| Qwen-7B 4,096, L4 | 15376 | 15318 | 14883 | 435 MB (2.8%) |
+| Qwen-7B 16,384, L4 | 17721 | 17512 | 15790 | 1721 MB (9.8%) |
+
+`prefill_peak_memory_mb` is identical across every arm in both runs, which is
+the quantitative form of the limitation the conclusion already states in
+words: the method saves memory during decoding and spends none of it back,
+but it does not lower the prefill high-water mark, and that mark is what
+decides whether the model fits at all. The decode peak is identical across
+SnapKV, multipliers and quotas (14883.3 MB at 4,096), as the matched-cache
+design requires.
+
+**New: the eager memory cost, quantified.** On the same 50 Phi-3 prompts at
+1,800 tokens, eager prefill peaks at 9566.8 MB against SDPA's 8853.4 MB, so
+eager costs 713 MB, or 8.1%, at a short context. The paper asserts that eager
+"raises peak memory substantially" without a number; this is the number, and
+at this context length "substantially" is an overstatement we should not keep.
