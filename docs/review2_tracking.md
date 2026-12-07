@@ -524,3 +524,76 @@ been wrong in both directions.
 Two cost components stay open and the paper says so: end-to-end serving
 throughput under concurrent requests (every measurement here is
 single-stream), and the cost of a fused scoring kernel (none is implemented).
+
+---
+
+## Items 8-11 audited against the PAPER, not the artifacts, 2026-12-08
+
+The tables at the top of this file are stale and should not be used to
+report status. Four items were marked DONE on the strength of an artifact
+existing in `artifacts/`. Grepping the paper showed none of the four had
+been written up. "Marked done and absent from the paper" is the worst of
+the two states, because it is invisible to a reader and to us.
+
+| # | Was | Now | Paper location |
+|---|---|---|---|
+| 8 | DONE | DONE, written up | `sec:results:quotasweep`, `tab:quotasweep` |
+| 9 | DONE | DONE, written up | `sec:results:random`, `tab:random` |
+| 10 | DONE | DONE, written up | `sec:results:int4formats`, `tab:int4formats` |
+| 11 | PARTIAL | PARTIAL, written up | `sec:results:lowdensity`, `tab:lowdensity` |
+
+Each has a generator with `--check`: `make_random_table.py`,
+`make_item8_10_tables.py`, `make_item11_table.py`.
+
+### What the write-ups found that the artifacts alone did not
+
+1. **Item 8 locates no interior optimum.** Accuracy rises monotonically to
+   the top of the swept range. q_VALUE=0.90 beats the paper's 0.75 by a
+   further 0.125 at B=0.2. The headline numbers were NOT retuned: the
+   turnover point is outside the sweep and at 0.90 the delimiter quota is
+   already down to 0.10. Also: 0.75 is not inherited from Mandal. Their
+   0.70:0.20 renormalises to 0.78 over the two roles we keep.
+
+2. **Item 10's INT4 null is budget-dependent.** Free at B=0.2 across all
+   eight formats. At B=0.3 the discordant pairs lean against INT4 (7/11)
+   and json and xml lose 0.050 and 0.017, which agrees with the main
+   sweep's 0.080 +/- 0.076 rather than with "free". Stated as a small cost
+   neither n can separate from zero.
+
+3. **A per-format capability ceiling confounds the ACCURACY view of
+   density.** Full-cache accuracy is 0.117 (csv), 0.350 (markdown_table)
+   and 0.367 (html_table) against 0.867-0.917 on json/xml/yaml/logfmt.
+   Accuracy gain cannot exceed what the model can do uncompressed.
+   Density and ceiling are nearly independent (r=0.16), so it is noise,
+   not a rival explanation. Expressing gain as a fraction of each
+   format's own full-cache score lifts r from 0.71 to 0.90 at B=0.2, and
+   html_table stops being an outlier (0.455 vs json's 0.462). POST-HOC:
+   chosen after seeing csv's 0.117, and labelled as such in the paper.
+
+4. **The csv falsification survives, and the reason matters.** I expected
+   to have to withdraw it. `tab_density` is measured on NEEDLE RETENTION,
+   which records whether answer tokens survived eviction and is
+   indifferent to whether the model could read them. The capability floor
+   therefore cannot touch it. The csv null is informative on retention and
+   uninformative on accuracy, and both new sections say so explicitly.
+
+5. **Item 11 is a partial falsification, not a clean one.** On the only
+   interpretable low-density cell (sentence_kv, full cache 0.810) the gain
+   is +0.050 [-0.001, +0.101] at B=0.2 and +0.140 [+0.066, +0.214] at
+   B=0.3. At 0.150 delimiter density the advantage is about a third of
+   json's and has NOT vanished. No TOST: no equivalence margin was
+   registered before the runs, so choosing one now would decide the
+   question by picking the threshold. The conclusion no longer says the
+   benefit "vanishes" without structure.
+
+### Still owed after this pass
+
+Every remaining open item needs a GPU run or new analysis code, not writing:
+
+- Item 2: InfiniteBench Retrieve.KV. Nothing run. Pre-registration only.
+- Item 4: 8K was never run. 4,096 and 16,384 are done at n=50.
+- Item 5: VALUE-span recall, complete-answer-span recall, span F1, and the
+  decision-margin sweep. FINDING 8 gives the mechanism, not the metrics.
+- Item 11: a genuine zero-markup prose set.
+- Item 9: additional seeds for the random arm (currently seed 1234 only).
+- Item 3: tab_main, tab_paired and tab_longctx remain n=50 by choice.
