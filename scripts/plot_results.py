@@ -37,6 +37,17 @@ from src.eval.aggregate import (  # noqa: E402
 )
 
 INK, MUTED, RULE = "#101A22", "#5F707A", "#C4D0D6"
+
+# Review 2. Figures are rendered at the width they are DISPLAYED at, never
+# larger. A figure drawn 15.5 in wide and placed in a 7.16 in IEEE
+# 	extwidth is scaled to 0.46, which takes an 8.5 pt axis label down to an
+# effective 3.9 pt and is the reason the earlier figures were hard to read at
+# 100% zoom. Rendering at the display width keeps every label at its stated
+# point size. 7.16 in is the two-column 	extwidth of IEEEtran at
+# letterpaper; 3.45 in is one column.
+FULL_W, COL_W = 7.16, 3.45
+# No text in a figure may fall below 8 pt once rendered at FULL_W.
+FS_TITLE, FS_LABEL, FS_TICK, FS_LEGEND, FS_ANNOT = 10, 9, 8, 8, 8
 ROLE_COLORS = {"delimiter": "#7C8A96", "key": "#A06C1E", "value": "#0E7C6B"}
 ARM_STYLE = {
     "full": ("#101A22", "--"),
@@ -81,9 +92,9 @@ def arm_label(arm: str, role_source: str | None = None) -> str:
 
 
 def _style(ax, title, xlabel, ylabel):
-    ax.set_title(title, fontsize=10, color=INK, loc="left", fontweight="bold")
-    ax.set_xlabel(xlabel, fontsize=8.5, color=MUTED)
-    ax.set_ylabel(ylabel, fontsize=8.5, color=MUTED)
+    ax.set_title(title, fontsize=FS_TITLE, color=INK, loc="left", fontweight="bold")
+    ax.set_xlabel(xlabel, fontsize=FS_LABEL, color=MUTED)
+    ax.set_ylabel(ylabel, fontsize=FS_LABEL, color=MUTED)
     for s in ("top", "right"):
         ax.spines[s].set_visible(False)
     for s in ("left", "bottom"):
@@ -152,12 +163,12 @@ def main() -> None:
     fig_table = [e for e in table if e["role_source"] == main_source]
 
     # 1. retention vs budget (fp)
-    fig, ax = plt.subplots(figsize=(6.4, 3.8))
+    fig, ax = plt.subplots(figsize=(FULL_W, 3.8))
     line_panel(ax, fig_table, "needle_retention_mean", arms, budgets, "fp")
     _style(ax, "Did the answer survive eviction?", "KV budget (fraction of prompt kept)",
            "answer tokens still cached")
     ax.set_ylim(-0.02, 1.05)
-    ax.legend(fontsize=7, frameon=False, ncol=2)
+    ax.legend(fontsize=FS_LEGEND, frameon=False, ncol=2)
     fig.tight_layout()
     fig.savefig(os.path.join(args.out, "retention_vs_budget.png"), dpi=200)
     plt.close(fig)
@@ -183,7 +194,8 @@ def main() -> None:
 
     ncols = min(3, len(HEADLINE_QUANTS))
     nrows = math.ceil(len(HEADLINE_QUANTS) / ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5.2 * ncols, 3.8 * nrows),
+    fig, axes = plt.subplots(nrows, ncols,
+                             figsize=(FULL_W, 2.75 * nrows),
                              squeeze=False)
     flat = [a for row in axes for a in row]
     for ax, q in zip(flat, HEADLINE_QUANTS):
@@ -196,7 +208,7 @@ def main() -> None:
     # One shared legend under the grid: inside the first panel it sits on top
     # of the curves it is labelling.
     handles, labels = flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, fontsize=8, frameon=False, loc="lower center",
+    fig.legend(handles, labels, fontsize=FS_LEGEND, frameon=False, loc="lower center",
                ncol=min(6, max(1, len(labels))), bbox_to_anchor=(0.5, -0.02))
     fig.tight_layout(rect=(0, 0.10, 1, 1))
     fig.savefig(os.path.join(args.out, "accuracy_vs_budget.png"), dpi=200,
@@ -215,7 +227,7 @@ def main() -> None:
     # otherwise occupy labelled but empty columns, reading as "kept nothing".
     scored = [a for a in scored if cells.get(a)]
     cells = {a: cells[a] for a in scored}
-    fig, ax = plt.subplots(figsize=(max(6.4, 0.9 * len(scored) + 2), 3.9))
+    fig, ax = plt.subplots(figsize=(FULL_W, 3.9))
     width = 0.26
     for j, role in enumerate(["delimiter", "key", "value"]):
         xs = [i + (j - 1) * width for i in range(len(scored))]
@@ -224,15 +236,15 @@ def main() -> None:
     ax.axhline(rb, color=MUTED, lw=0.9, ls=":", zorder=4, label=f"random eviction ({rb:.0%})")
     ax.set_xticks(range(len(scored)))
     ax.set_xticklabels([arm_label(a, main_source) for a in scored],
-                       rotation=12, ha="right", fontsize=8)
+                       rotation=12, ha="right", fontsize=FS_TICK)
     for i, a in enumerate(scored):
         c = cells[a]
         if c and c["key_over_value_retention"]["mean"] is not None:
-            ax.text(i, 0.96, f"K/V {c['key_over_value_retention']['mean']:.2f}x", ha="center", fontsize=6.8,
+            ax.text(i, 0.96, f"K/V {c['key_over_value_retention']['mean']:.2f}x", ha="center", fontsize=FS_ANNOT,
                     color=INK, bbox=dict(fc="white", ec="none", pad=0.6))
     _style(ax, f"Which roles each policy keeps (budget {rb:.0%}, fp)", "", "fraction of role's tokens kept")
     ax.set_ylim(0, 1.02)
-    ax.legend(fontsize=7, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.0))
+    ax.legend(fontsize=FS_LEGEND, frameon=False, loc="upper left", bbox_to_anchor=(1.0, 1.0))
     fig.tight_layout()
     fig.savefig(os.path.join(args.out, "role_retention.png"), dpi=200)
     plt.close(fig)
@@ -241,7 +253,7 @@ def main() -> None:
     low = [q for q in quants if q != "fp"]
     interactions = []
     if low:
-        fig, ax = plt.subplots(figsize=(6.4, 3.6))
+        fig, ax = plt.subplots(figsize=(FULL_W, 3.6))
         cand = [a for a in scored if a != "vatp"]
         width = 0.8 / max(1, len(low) * len(budgets))
         k = 0
@@ -265,13 +277,13 @@ def main() -> None:
                 k += 1
         ax.axhline(0, color=INK, lw=0.8)
         ax.set_xticks(range(len(cand)))
-        ax.set_xticklabels(cand, rotation=25, ha="right", fontsize=7.5)
+        ax.set_xticklabels(cand, rotation=25, ha="right", fontsize=FS_TICK)
         # Eviction is decided from full-precision prefill attention, so quantization never
         # changes WHICH tokens survive -- retention is identical by construction. The only
         # channel left is damage to the kept values, which shows up in the answer loss.
         _style(ax, "Does quantization hurt role-aware eviction more than VATP?", "",
                "Δ answer loss vs VATP\n(quant − fp; below 0 = hurt less)")
-        ax.legend(fontsize=7, frameon=False)
+        ax.legend(fontsize=FS_LEGEND, frameon=False)
         fig.tight_layout()
         fig.savefig(os.path.join(args.out, "quant_interaction.png"), dpi=200)
         plt.close(fig)
@@ -304,7 +316,7 @@ def main() -> None:
                 return "RC-Mult"
             return ARM_LABEL.get(a, a.split(":")[0])
 
-        fig, ax = plt.subplots(figsize=(7.2, 4.2))
+        fig, ax = plt.subplots(figsize=(FULL_W, 4.2))
         pts = []
         for q in HEADLINE_QUANTS:
             for a in HEADLINE_ARMS:
@@ -352,7 +364,7 @@ def main() -> None:
                     if not p["arm"].startswith("rc_quota"):
                         tag = f"{method_label(p['arm'])} {tag}"
                 ax.annotate(f"{tag}\n{PANEL_TITLE.get(p['quant'], p['quant'])}",
-                            (p["x"], p["y"]), fontsize=6.4, color=INK,
+                            (p["x"], p["y"]), fontsize=FS_ANNOT, color=INK,
                             xytext=(7, 6 if i % 2 == 0 else -18),
                             textcoords="offset points", linespacing=1.15)
 
@@ -376,12 +388,12 @@ def main() -> None:
             meth = [Line2D([], [], ls="", marker=m, ms=6, color=MUTED, label=lab)
                     for lab, m in (("full cache", "*"), ("SnapKV", "o"), ("VATP", "^"),
                                    ("RC-Quota", "s"), ("RC-Mult", "D"))]
-            first = ax.legend(handles=prec, fontsize=7, frameon=False, title="storage",
-                              title_fontsize=7, loc="upper left",
+            first = ax.legend(handles=prec, fontsize=FS_LEGEND, frameon=False, title="storage",
+                              title_fontsize=FS_LEGEND, loc="upper left",
                               bbox_to_anchor=(1.01, 1.0))
             ax.add_artist(first)
-            ax.legend(handles=meth, fontsize=7, frameon=False, title="method",
-                      title_fontsize=7, loc="upper left",
+            ax.legend(handles=meth, fontsize=FS_LEGEND, frameon=False, title="method",
+                      title_fontsize=FS_LEGEND, loc="upper left",
                       bbox_to_anchor=(1.01, 0.55))
 
         _style(ax, "Answer quality against the memory actually used",

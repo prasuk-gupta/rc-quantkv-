@@ -49,7 +49,7 @@ def box(ax, x, y, w, h, label, sub=None, fc=SURF, ec=RULE, lw=1.2, fs=8.5,
             color=tc, fontweight="bold" if bold else "normal", zorder=3)
     if sub:
         ax.text(x + w / 2, y + h / 2 - 0.020, sub, ha="center", va="center",
-                fontsize=fs - 1.6, color=MUTED, zorder=3)
+                fontsize=max(8, fs - 1.6), color=MUTED, zorder=3)
 
 
 def store(ax, x, y, w, h, label, sub=None):
@@ -62,7 +62,7 @@ def store(ax, x, y, w, h, label, sub=None):
             va="center", fontsize=8, color=INK, fontweight="bold", zorder=4)
     if sub:
         ax.text(x + w / 2, y + h / 2 - 0.019, sub, ha="center", va="center",
-                fontsize=6.6, color=MUTED, zorder=4)
+                fontsize=8, color=MUTED, zorder=4)
 
 
 def arrow(ax, p, q, label=None, color=SOFT, style="-|>", lw=1.2, off=0.0,
@@ -94,7 +94,7 @@ def finish(fig, ax, path, title=None):
 # --------------------------------------------------------------------------- #
 def figure_dfd(path):
     """Level-1 data flow diagram."""
-    fig, ax = plt.subplots(figsize=(10.4, 6.0))
+    fig, ax = plt.subplots(figsize=(9.0, 5.2))
 
     EW, EH = 0.155, 0.105          # external entity
     PW, PH = 0.165, 0.098          # process
@@ -126,7 +126,7 @@ def figure_dfd(path):
     # depends on the storage dtype and the text gives it.
     store(ax, 0.470, 0.812, SW, SH, "D1  Probe weights", "9,219 parameters")
     store(ax, 0.225, 0.108, SW, SH, "D2  KV cache", "K, V, roles, scores")
-    store(ax, 0.660, 0.690, SW, SH, "D3  Results", "EM / bytes / tok per s")
+    store(ax, 0.660, 0.690, SW, SH, "D3  Results", "EM, bytes, tok/s")
 
     a = arrow
     # entity -> 1.0
@@ -161,7 +161,7 @@ def figure_dfd(path):
     ax.text(0.005, 0.930,
             "Rounded box = process    Open bar = data store    "
             "Teal = external entity    Red = this project's contribution",
-            fontsize=7.4, color=MUTED)
+            fontsize=8, color=MUTED)
     finish(fig, ax, path)
 
 
@@ -183,12 +183,15 @@ def figure_flowchart(path):
             [(cx, y + h), (x + w, cy), (cx, y), (x, cy)],
             closed=True, facecolor="#FBF6EC", edgecolor=KEY, lw=1.3, zorder=2))
         ax.text(cx, cy + (0.008 if sub else 0), label, ha="center", va="center",
-                fontsize=7.8, color=INK, fontweight="bold", zorder=3)
+                fontsize=8.5, color=INK, fontweight="bold", zorder=3)
         if sub:
-            ax.text(cx, cy - 0.014, sub, ha="center", va="center", fontsize=6.5,
+            ax.text(cx, cy - 0.014, sub, ha="center", va="center", fontsize=8,
                     color=MUTED, zorder=3)
 
-    W, X = 0.40, 0.30
+    # Review 2. Boxes widened from 0.40 to 0.48 because the subtitle font was
+    # raised to 8 pt so the diagram stays legible at its printed size; at the
+    # old width the longest subtitles ran past the box edge.
+    W, X = 0.48, 0.26
     term(ax, X, 0.940, W, 0.042, "START  ·  schema-dense prompt")
     box(ax, X, 0.872, W, 0.048, "Tokenise prompt", "fast tokenizer + offsets", fs=8)
     box(ax, X, 0.804, W, 0.048, "Prefill forward pass",
@@ -224,26 +227,26 @@ def figure_flowchart(path):
                    (0.036, 0.006)]:
         down(y0, y1)
 
-    ax.text(0.515, 0.418, "yes", fontsize=7, color=MUTED)
-    ax.text(0.515, 0.170, "yes", fontsize=7, color=MUTED)
+    ax.text(0.515, 0.418, "yes", fontsize=8, color=MUTED)
+    ax.text(0.515, 0.170, "yes", fontsize=8, color=MUTED)
 
     # "no" bypass paths
     arrow(ax, (0.715, 0.473), (0.80, 0.473), None, rad=0)
     arrow(ax, (0.80, 0.473), (0.80, 0.084), None, style="-", rad=0)
     arrow(ax, (0.80, 0.084), (0.715, 0.060), None, rad=0)
-    ax.text(0.723, 0.489, "no", fontsize=7, color=MUTED)
+    ax.text(0.723, 0.489, "no", fontsize=8, color=MUTED)
 
     arrow(ax, (0.715, 0.225), (0.775, 0.225), None)
     arrow(ax, (0.775, 0.225), (0.775, 0.060), None, style="-")
     arrow(ax, (0.775, 0.060), (0.715, 0.060), None)
-    ax.text(0.722, 0.241, "no", fontsize=7, color=MUTED)
+    ax.text(0.722, 0.241, "no", fontsize=8, color=MUTED)
 
     # decode loop back
     arrow(ax, (0.30, 0.060), (0.215, 0.060), None)
     arrow(ax, (0.215, 0.060), (0.215, 0.624), None, style="-")
     arrow(ax, (0.215, 0.624), (0.30, 0.624), None)
     ax.text(0.205, 0.34, "decode loop  ·  probe + score only, no re-prefill",
-            rotation=90, ha="center", va="center", fontsize=6.6, color=MUTED)
+            rotation=90, ha="center", va="center", fontsize=8, color=MUTED)
 
     ax.text(0.02, 0.995, "RC-QuantKV execution flowchart", fontsize=11,
             color=INK, fontweight="bold")
