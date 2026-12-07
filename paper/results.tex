@@ -561,14 +561,20 @@ not distinguish from a contradiction without matching their context. We now
 can. Their protocol uses fractional budgets, so the protocol-matched
 comparison is the fixed-fraction grid, which is invalid for the length
 question above but correct for this one. The comparison is unusually
-tight, because they report the same quantity we do on the same model: the
-gain of the combined role-conditional allocator over SnapKV alone at a $5\%$
-budget, which they give as $+0.36$ on Llama, $+0.24$ on Mistral and
-$+0.00$ on Qwen, and attribute on Qwen to SnapKV's max-pool having already
+tight, because they report the same quantity we do, on the same model and
+at the same context length: the gain of the combined role-conditional
+allocator over SnapKV alone at a $5\%$ budget on Qwen2.5-7B-Instruct at
+$16{,}384$ tokens, which they give as $+0.36$ on Llama, $+0.24$ on Mistral
+and $+0.00$ on Qwen, and attribute on Qwen to SnapKV's max-pool having already
 cancelled the key bias so that no residual remains for a role correction to
 recover. At their $5\%$ budget and their
 $16{,}384$ tokens, on Qwen2.5-7B-Instruct, we measure $+0.320$: quotas beat
-SnapKV on $18$ prompts and lose on $2$, at $p = 0.0004$. At $10\%$ the
+SnapKV on $18$ prompts and lose on $2$, at $p = 0.0004$. One difference
+remains and we do not paper over it: their task is leaf-value exact match
+on synthetic JSON and ours is record-id needle retrieval, so the
+disagreement is between two schema-dense retrieval tasks rather than
+between two runs of one task. Both sides rest on $n = 50$ prompts at a
+single seed. At $10\%$ the
 margin is $+0.200$ at $p = 0.0063$, which does not clear $0.0042$. The two larger budgets sit at
 the full cache's ceiling and cannot separate any pair of arms. So the
 disagreement holds at their own context length and rests on one

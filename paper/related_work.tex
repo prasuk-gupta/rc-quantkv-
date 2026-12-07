@@ -398,7 +398,16 @@ and show that on chain-of-thought reasoning the accuracy cost depends only on
 how many tokens are permanently discarded and not on how few remain resident,
 so that moving a token to host memory and prefetching it back at full
 precision is free in accuracy terms and costs $5$ to $7\%$ in transfer
-time. Two things separate it from our setting. Its selection signal is
+time. One of their four tiers does store tokens at reduced precision, and
+their finding there is the sharpest available contrast with ours: $8$-bit
+storage at a $5\%$ eviction rate drops accuracy from $58$ to $20\%$, which
+they read as reasoning tokens being unusually precision-sensitive. Our INT4
+result is the opposite sign, and the two are not in conflict: a
+chain-of-thought token must survive arithmetic performed on it, whereas a
+retrieved record id must only survive being copied out. Which of those a
+workload looks like is a better predictor of whether low-bit storage is
+safe than the bit width is. Two further things separate their setting
+from ours. Its selection signal is
 cumulative attention, so it is not structure-aware in the sense this paper
 means, despite the word semantics in its title; and because it relocates
 tokens rather than choosing among them under a fixed budget, the
@@ -460,7 +469,7 @@ GEAR~\cite{kang2024gear} & 2024 & quantization + low-rank residual & reasoning, 
 ZipCache~\cite{he2024zipcache} & 2024 & saliency-aware mixed precision, $nnz$ norm. & language modelling, long-context & \no & \no & \yes & \yes \\
 Q-Hitter~\cite{zhang2024qhitter} & 2024 & eviction + quantization jointly & language modelling, few-shot & \no & \no & \yes & \yes \\
 MiniKV~\cite{sharma2024minikv} & 2024 & 2-bit cache + selective retention & long-context benchmarks & \no & \no & \yes & \yes \\
-Mandal~\cite{mandal2026adaptive} & 2026 & role-conditional allocation, 5 roles + slack & synthetic JSON + tables, 8 to 32k ctx & \yes & reserve & \no & \yes \\
+Mandal~\cite{mandal2026adaptive} & 2026 & role-conditional allocation, 5 role quotas + slack & synthetic JSON + tables, 8 to 32k ctx & \yes & reserve & \no & \yes \\
 Yuan et al.~\cite{yuan2026hbm} & 2026 & four-tier hierarchy, cumulative attention & math and reasoning CoT, 7 to 32B & \no & n/a & partial & \yes \\
 \midrule
 \textbf{This work} & 2026 & \textbf{role quotas vs.\ multipliers, under INT4/INT2} &
@@ -476,7 +485,8 @@ no prior entry treats the density of that structure as a variable to be
 controlled rather than a property of whatever corpus was to hand. We do not
 overstate the claim: the allocator we use is Mandal's
 \cite{mandal2026adaptive}, restricted to the three roles our labels
-distinguish rather than the five it defines, the quantizer is KIVI's
+distinguish rather than the five its policy vector weights, the
+quantizer is KIVI's
 \cite{liu2024kivi}, and
 the normalisation used for measurement is ZipCache's
 \cite{he2024zipcache}. What is ours is the joint evaluation, the controlled
