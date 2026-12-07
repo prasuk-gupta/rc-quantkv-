@@ -415,11 +415,33 @@ third seed alone, without pooling, at $p = 6.1\mathrm{e}{-}05$.
 
 \input{tab_longctx}
 
+\begin{figure*}[t]
+\centering
+\caption{Matched-cache accuracy at two context lengths.}
+\label{fig:longctx}
+\includegraphics[width=\textwidth]{longctx_matched.png}
+\end{figure*}
+
 Every result above is at $1{,}800$ or $4{,}096$ prompt tokens, and
 Section~\ref{sec:results:seeds} identified the resulting gap with the
 antecedent work's $16{,}384$ as the one limitation we expected to change a
 headline reading. This section closes it. The result is narrower than our
 prior but it is a result rather than an open item.
+
+Figure~\ref{fig:longctx} shows the comparison. Its two panels hold the same
+three policies against the number of tokens actually retained, on a
+logarithmic axis, at $4{,}096$ tokens on the left and $16{,}384$ on the right,
+and every point carries a Wilson $95\%$ interval. Three things are visible in
+it. The quota curve lies above the SnapKV curve at every retained-token count
+in both panels, which is the result. The whole family of curves sits lower in
+the right panel than in the left at the same cache size, which is the cost of
+the longer context and not a property of any policy. And the intervals
+overlap heavily at the two smallest cache sizes, which is why the sign tests
+in the last column of Table~\ref{tab:longctx} separate the lower two rows and
+not the upper two. We draw the intervals rather than omit them because at
+$n=50$ on a single seed they are wide enough to change how the figure should
+be read, and a reader who saw only the point estimates would credit the
+separation at $207$ retained tokens that the test does not support.
 
 \paragraph{Why it was blocked, and what unblocked it.}
 Every policy here needs attention scores, and an eager attention
@@ -520,11 +542,30 @@ favours.
 
 \input{tab_backend}
 
+\begin{figure}[t]
+\centering
+\caption{Accuracy with the cache left intact, under each attention backend.}
+\label{fig:backend}
+\includegraphics[width=\columnwidth]{backend_effect.png}
+\end{figure}
+
 The backend substitution above was a means to an end, and it exposed
 something we had not looked for and have not seen reported. We record it
 because it bears on every absolute accuracy figure we give for Qwen, and
 because it applies to any study in this family that compares a compressed
 cache against an uncompressed baseline measured under eager attention.
+
+Figure~\ref{fig:backend} puts the four measurements side by side with Wilson
+$95\%$ intervals. Each bar is the fraction of questions answered with the
+cache left wholly intact, so all four measure the same quantity and the two
+pairs should agree within noise. The Qwen pair does not: eager answers $0.68$
+of the fifty shared documents against SDPA's $0.96$, and the intervals are
+disjoint. The Phi-3 pair, on the same kind of prompts and the same
+accelerator, is flat at $0.84$ against $0.84$, which is the control that stops
+the Qwen gap from being read as a property of our harness. The figure is
+drawn from the fifty documents the two Qwen runs share rather than from the
+larger eager set, because a comparison between different prompt sets would
+not be a comparison between backends.
 
 The \textsc{full} arm evicts nothing. It is the uncompressed cache, so its
 accuracy should not depend on how attention is computed. Before comparing
