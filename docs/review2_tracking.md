@@ -365,3 +365,70 @@ matmul also has a different M dimension in the window path (32 vs T), so it
 remains shape-dependent and could by itself produce run 1's deltas. The fp32
 run is what would settle it. The CPU test suite cannot discriminate either way:
 all 630 tests passed before and after the fix.
+
+## Item 2 (public benchmark) -- ROLE-MAPPING PRE-REGISTRATION, 2026-12-08
+
+Written BEFORE any InfiniteBench data is loaded or any run is performed, for
+the same reason as the Stage 1 parity criterion: the choice below determines
+the result and must not be made after seeing numbers.
+
+### The trap
+
+InfiniteBench Retrieve.KV ("kv_retrieval") is a JSON object of unique
+key -> value pairs, and the question names a KEY whose VALUE is the answer.
+The JSON key is therefore the LOOKUP HANDLE for the answer.
+
+Our quota arm `rc_quota:paper_no_key` sets q_KEY = 0, i.e. it evicts every
+KEY token; the multiplier arm scales KEY scores by 0.1. If the JSON keys are
+labelled KEY, both arms destroy the handle that identifies the answer, and the
+quota arm would collapse. That collapse would measure OUR ROLE MAPPING, not
+budget reservation versus score reweighting. Reporting it as an item-2 result
+would be invalid.
+
+This does NOT arise in our synthetic data, where KEY tokens are schema field
+names repeated across records and record identity is carried by an id VALUE.
+FINDING 8 is precisely the id-eviction effect, and ids there are VALUEs.
+
+### What our own taxonomy says
+
+`paper/methodology.tex:169` defines the three roles as DELIMITER
+("punctuation and markup"), KEY ("a field name") and VALUE. A unique
+per-pair UUID is not a field name. Under the paper's own published
+definition, Retrieve.KV's JSON keys are DATA, not KEY tokens, and the task
+contains NO schema KEY tokens at all.
+
+### Pre-registered decision: report BOTH mappings, primary = definitional
+
+* MAPPING D (DEFINITIONAL, PRIMARY). Quoted UUID before `:` -> VALUE;
+  quoted UUID after `:` -> VALUE; braces, quotes, colons, commas and
+  whitespace -> DELIMITER. No KEY tokens exist. Consequence: q_KEY is
+  vacuous here and the experiment tests the DELIMITER-vs-VALUE allocation
+  only. This is the honest test of the method on this benchmark and is the
+  number we will headline.
+* MAPPING S (SYNTACTIC, SECONDARY). Quoted string before `:` -> KEY, as a
+  deployed probe trained on schema data would most likely label it.
+  Consequence: the KEY-suppressing arms evict the lookup handles and are
+  expected to degrade badly.
+
+Both will be reported. The contrast between them is itself informative: it
+measures how much the method depends on the role DEFINITION rather than on
+the allocator, which is a question Review 2 did not ask but a reviewer may.
+Predicting now, so it is on record: we expect MAPPING S to hurt the
+KEY-suppressing arms substantially, and we will NOT present that as a
+failure of the method.
+
+### Other pre-registered choices
+
+* TRUNCATION. The official task averages ~90k tokens, beyond our hardware.
+  We subsample KEY-VALUE PAIRS with a fixed seed, always retaining the
+  queried pair, preserving original order and separators. The paper will
+  call this "InfiniteBench Retrieve.KV subsampled to N pairs" and give the
+  official length, never plain "InfiniteBench".
+* We use the benchmark's own examples, its own `input` question and its own
+  `answer`, n >= 200 of the 500 available, which also puts item 3's sample
+  size on public data.
+* The answer string must occur EXACTLY ONCE in the truncated context; this
+  is asserted per example, not assumed, and the needle depth is recorded.
+* GATE BEFORE ANY GPU TIME. A free CPU smoke test (cpu_pilot profile,
+  Qwen2.5-0.5B, ~10 examples) must show the quota arm does not collapse
+  under MAPPING D. If it does, the mapping is wrong and no L4 time is spent.
