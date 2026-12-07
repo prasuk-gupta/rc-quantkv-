@@ -260,6 +260,58 @@ how much budget structure actually wastes; the distribution of structure
 within the document, which pooling interacts with, is not captured by a
 single scalar.
 
+\subsection{The low-density control}
+\label{sec:results:lowdensity}
+
+\input{tab_lowdensity}
+
+The central hypothesis predicts its own failure: if the benefit comes from
+reserving budget away from structural tokens, it must shrink toward zero as
+structure is removed. Section~\ref{sec:results:density} tests that across
+the eight formats, but those cells come from a sweep built to vary other
+things as well. Table~\ref{tab:lowdensity} is the dedicated control: one
+sweep, three formats chosen to span the density range, $n = 100$ per format
+per cell, everything else held fixed.
+
+Read down the quota-minus-SnapKV column and the ordering is the predicted
+one at both budgets. At a $30\%$ budget the gain is $-0.020$ on csv,
+$+0.140$ on sentence\_kv and $+0.460$ on json, which is a factor of three
+between the two interpretable ends of a density range that spans a factor
+of two and a half. The prediction that the method stops helping as markup
+disappears is borne out in direction and in rough magnitude.
+
+Two qualifications matter more than that headline, and the first disposes
+of the apparently strongest result in the table. The csv null is not usable
+as accuracy evidence, because the full cache itself scores only $0.130$ on
+csv: the model cannot do the uncompressed task, so no eviction policy could
+have shown a difference and the flat row measures a capability floor rather
+than an absence of structural benefit. This is exactly why the primary
+density test in Section~\ref{sec:results:density} is run on needle
+retention, which records whether the answer tokens survived eviction and so
+is unaffected by whether the model could read them; the csv null there is
+informative for the same reason the csv null here is not. The only
+interpretable low-density cell in this table is sentence\_kv, where the full
+cache scores $0.810$ and the task is genuinely within reach.
+
+On that cell the result is a partial falsification rather than a clean one.
+At $20\%$ the gain is $+0.050$ with an interval of $[-0.001, +0.101]$
+that just includes zero. At $30\%$ it is $+0.140$ with an interval of
+$[+0.066, +0.214]$ that does not. So at a measured delimiter density of
+$0.150$ the advantage is around a third of what json yields but it has not
+gone away, and at the larger budget it is still distinguishable from zero.
+We report intervals rather than an equivalence test because no equivalence
+margin was registered before these runs, and choosing one now from the
+numbers in front of us would decide the question by picking the threshold.
+
+The honest conclusion is narrower than the one we set out to draw.
+sentence\_kv is a low-density \emph{structured} control, not prose: it still
+carries delimiters at $0.150$ of its tokens, which is why a residual gain
+there is consistent with the mechanism rather than evidence against it. A
+genuine zero-markup set, where the predicted gain is exactly nothing, is the
+control that would settle it and we have not run one. Until then the
+dose-response is supported over the range we can measure and the intercept
+is not established.
+
 \subsection{How much does the \textsc{value} quota matter?}
 \label{sec:results:quotasweep}
 
@@ -393,17 +445,37 @@ $30\%$, $p = 0.48$). Four-bit storage is free on this task across every
 format we serialise, not only on the two the headline tables use. That is
 the composition the antecedent names as future work, and it holds.
 
-The density pattern in the same table is weaker and we will not oversell
-it. The correlation between delimiter density and the quota arm's gain over
-SnapKV is $r = 0.71$ at $20\%$ but only $r = 0.47$ at $30\%$, against the
-$r = 0.72$ that Section~\ref{sec:results:density} reports on needle
-retention. The two endpoints behave as the hypothesis predicts, with csv at
-a gain of $0.000$ and json and xml at $0.400$ and $0.317$, but html\_table
-is a standing exception: it carries the highest delimiter density of the
-eight and returns a gain of $0.167$, below formats half as dense. At $n = 60$
-per format these per-format figures are individually imprecise, so we read
-this as consistent with the dose-response rather than as a second
-confirmation of it, and the html\_table exception stands unexplained.
+The same table also lets the density prediction be checked on answer
+accuracy rather than on needle retention, and doing so turns up something
+the retention view hides. Measured directly, the correlation between
+delimiter density and the quota arm's gain over SnapKV is $r = 0.71$ at
+$20\%$ and only $r = 0.47$ at $30\%$, against the $r = 0.72$ that
+Section~\ref{sec:results:density} reports. html\_table is the visible
+offender: it carries the highest delimiter density of the eight and returns
+a gain of $0.167$, below formats half as dense.
+
+The reason is that accuracy, unlike retention, is bounded by whether the
+model can read the format at all, and on three of the eight it largely
+cannot. The full, uncompressed cache scores $0.117$ on csv, $0.350$ on
+markdown\_table and $0.367$ on html\_table, against $0.867$ to $0.917$ on
+json, xml, yaml and logfmt. No eviction policy can produce a large accuracy
+gain on a task the model fails with the whole cache in hand, so the
+accuracy gain is capped by a per-format ceiling that has nothing to do with
+density. That ceiling is close to independent of density itself
+($r = 0.16$ between the two), so it acts as noise in this comparison rather
+than as a rival explanation of it.
+
+Dividing each format's gain by its own full-cache score removes that
+ceiling, and the density relationship comes back stronger than the
+retention measurement found it: $r = 0.90$ at $20\%$ and $r = 0.59$ at
+$30\%$. html\_table ceases to be an exception, moving to $0.455$ of its
+available headroom against json's $0.462$. We flag that this normalisation
+was chosen after seeing that csv's full cache scores $0.117$, so it is a
+post-hoc analysis and the $0.90$ is not a pre-registered test. The
+pre-registered test is the retention one in
+Section~\ref{sec:results:density}, which needs no such correction because
+retention measures which tokens survive and is therefore indifferent to
+whether the model could have read them.
 
 \subsection{RQ5: Cost of the learned probe}
 \label{sec:results:probe}
