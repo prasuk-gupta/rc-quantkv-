@@ -1,0 +1,31 @@
+% Hand-written, not generated. Sources, all medians over the fp cells of the
+% named file (scripts/report_cost.py reproduces every figure):
+%   Phi-3 T4 1800 eager    results/ablation_Phi-3-mini-4k-instruct.jsonl
+%   Qwen L4 4096 eager     artifacts/r2_qwen7b_main.jsonl
+%   Qwen A100 4096 eager   artifacts/r2_qwen7b_seeds.jsonl
+%   Qwen L4 4096 SDPA      artifacts/anchor_sdpa_4k.jsonl
+%   Qwen L4 16384 SDPA     artifacts/longctx_sdpa_16k.jsonl
+% INT4 premium is matched on (sample_id, arm, budget, role_source) within a
+% file that holds both precisions; the two SDPA runs hold fp only, and the
+% INT4 figure for the L4 at 4096 comes from artifacts/int4_sdpa_4k.jsonl.
+% Telemetry is never pooled across GPUs: seed 1234 ran on an L4 and seeds
+% 777/999 on an A100, as tab_seeds records.
+\begin{table*}[t]
+\centering
+\caption{Measured cost of one compression, per prompt.}
+\label{tab:cost}
+\small
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Model} & \textbf{GPU} & \textbf{Context} & \textbf{Backend}
+  & \textbf{Prefill} & \textbf{Bookkeeping} & \textbf{SnapKV} & \textbf{Quotas} \\
+ & & & & (s) & (ms) & (ms) & (ms) \\
+\midrule
+Phi-3-mini & T4   & $1{,}800$  & eager & $1.678$ & $17.9$ & $36.0$ & $56.3$ \\
+Qwen2.5-7B & L4   & $4{,}096$  & eager & $3.728$ & $7.8$  & $26.4$ & $43.3$ \\
+Qwen2.5-7B & A100 & $4{,}096$  & eager & $0.898$ & $8.3$  & $23.2$ & $42.8$ \\
+Qwen2.5-7B & L4   & $4{,}096$  & SDPA  & $1.270$ & $6.9$  & $22.9$ & $42.2$ \\
+Qwen2.5-7B & L4   & $16{,}384$ & SDPA  & $5.751$ & $13.1$ & $32.1$ & $51.9$ \\
+\bottomrule
+\end{tabular}
+\end{table*}

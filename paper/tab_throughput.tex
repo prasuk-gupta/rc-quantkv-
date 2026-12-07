@@ -1,0 +1,28 @@
+% Hand-written, not generated. Each cell is the median over prompts of the
+% ratio of the quota arm's decode_tokens_per_second to the SAME prompt's
+% full-cache decode_tokens_per_second, paired on sample_id, fp cells only.
+% n = 200 per cell for the two eager 4096 runs, 50 for the others.
+% "---" means the budget was not run in that configuration.
+% The pattern is not an output-length artefact: restricted to pairs that
+% generated an identical number of tokens, the three configurations give
+% +18.1% (354 pairs), -3.9% (146 pairs) and +79.4% (173 pairs), and the
+% seconds-per-token ratios agree at 0.847, 1.040 and 0.557.
+\begin{table}[t]
+\centering
+\caption{Decoding throughput of the quota arm relative to an uncompressed
+cache.}
+\label{tab:throughput}
+\small
+\begin{tabular}{@{}lcrrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{Backend}
+  & $\beta{=}0.05$ & $\beta{=}0.10$ & $\beta{=}0.20$ & $\beta{=}0.30$ \\
+\midrule
+Phi-3, T4, $1{,}800$    & eager & $-3.7\%$ & $-3.8\%$ & $-3.1\%$ & $-6.3\%$ \\
+Qwen-7B, A100, $4{,}096$ & eager & $-1.8\%$ & $-2.4\%$ & $-2.7\%$ & $-2.7\%$ \\
+Qwen-7B, L4, $4{,}096$   & eager & --- & --- & $+19.0\%$ & $+17.5\%$ \\
+Qwen-7B, L4, $4{,}096$   & SDPA  & $+19.4\%$ & $+18.4\%$ & $+16.8\%$ & $+15.4\%$ \\
+Qwen-7B, L4, $16{,}384$  & SDPA  & $+97.4\%$ & $+92.6\%$ & $+79.2\%$ & $+61.6\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -78,7 +78,10 @@ The scoring requirement carries a cost this study measures in memory saved
 but not in memory spent. In the main experiments every policy, ours and the
 baselines alike, needs the attention matrix as an explicit tensor, which a
 fused FlashAttention-style kernel never materialises; attention must
-therefore run in eager mode, which raises peak memory substantially. That
+therefore run in eager mode, which raises peak prefill memory by $713$\,MB on
+the $1{,}800$-token prompts of our headline experiments and by
+$4{,}213$\,MB, or $27\%$, on Qwen at $4{,}096$ tokens; the cost grows with
+context, as a quadratic object should. That
 requirement is weaker than we first stated, and
 Section~\ref{sec:results:longctx} is where it gives way: a policy that
 scores only from an end-of-prompt window needs just the last few query rows
@@ -88,9 +91,13 @@ role-conditional policies but not the full-column-sum baselines, so it
 narrows the requirement rather than removing it. A deployed system would
 still need per-token scores produced cheaply alongside fused attention for
 those, and no such kernel is implemented or benchmarked here. We therefore present this work as an
-algorithmic study of how role information should control cache allocation,
-not as a deployment-ready system, and we report no latency or throughput
-measurements to support a deployment claim.
+algorithmic study of how role information should control cache allocation
+rather than as a deployment-ready system. Section~
+ef{sec:results:cost}
+reports what the method costs and returns in time and memory, and its
+central result is a caution: the throughput benefit is a property of the
+deployment regime and not of the method, and in the regime our own headline
+experiments ran in the method is slightly slower than no compression at all.
 
 The data are synthetic. A controlled generator was necessary to
 obtain ground-truth role labels for every token and to vary delimiter
@@ -208,7 +215,8 @@ reported figure is transcribed by hand. Two tables were for a time
 exceptions, having been transcribed by hand from a Colab run whose artefacts
 were believed not to have survived the runtime. Those artefacts were
 subsequently recovered and are archived with a sha256 digest per file. The
-attention-bias table of Table~ef{tab:bias} is now derived from them
+attention-bias table of Table~
+ef{tab:bias} is now derived from them
 directly: all forty-two values it reports, six formats by seven quantities,
 agree with the transcription at the precision the paper prints, and the table
 generator asserts that agreement on every run rather than trusting it. The

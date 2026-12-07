@@ -1,0 +1,29 @@
+% Hand-written, not generated. Medians of prefill_peak_memory_mb and
+% peak_memory_mb over the fp cells of each file. The decode peak is identical
+% across SnapKV, the multiplier arm and the quota arm in every run, as the
+% matched-cache design requires, so one compressed column serves all three.
+% The eager/SDPA rows compare the SAME prompts at the SAME context on the
+% SAME GPU: artifacts/phi3_eager_none.jsonl vs phi3_sdpa_none.jsonl, and
+% artifacts/r2_qwen7b_main.jsonl vs anchor_sdpa_4k.jsonl.
+\begin{table}[t]
+\centering
+\caption{Peak GPU memory, in MB.}
+\label{tab:memory}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Configuration} & \textbf{Prefill} & \multicolumn{2}{c}{\textbf{Decode peak}} & \textbf{Saved} \\
+\cmidrule(lr){3-4}
+ & \textbf{peak} & full & compressed & \\
+\midrule
+Qwen-7B, L4, $4{,}096$, SDPA  & $15{,}376$ & $15{,}318$ & $14{,}883$ & $435$ \\
+Qwen-7B, L4, $16{,}384$, SDPA & $17{,}721$ & $17{,}512$ & $15{,}790$ & $1{,}721$ \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Cost of eager attention, same prompts and GPU}} \\
+Phi-3, T4, $1{,}800$: eager   & $9{,}567$  & & & \\
+\quad against SDPA            & $8{,}853$  & & & $-713$ \\
+Qwen-7B, L4, $4{,}096$: eager & $19{,}589$ & & & \\
+\quad against SDPA            & $15{,}376$ & & & $-4{,}213$ \\
+\bottomrule
+\end{tabular}
+\end{table}

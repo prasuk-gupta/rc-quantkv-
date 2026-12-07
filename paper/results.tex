@@ -437,9 +437,11 @@ scores reproduce the eager ones and the resulting kept sets are identical
 in $120$ of $120$ comparisons, with a worst-case relative score difference
 of exactly zero. Second, swapping the prefill backend from eager to SDPA
 leaves the selected tokens unchanged, at Jaccard $1.0000$ on all $120$
-comparisons. Measured incidentally: SDPA with window scoring runs the same
-prompts at $1.6$\,s against eager's $4$\,s and reaches $16{,}384$ tokens
-with no allocator pressure, where eager at $4{,}096$ already thrashes.
+comparisons. Measured on the same accelerator and the same
+$4{,}096$-token prompts, SDPA with window scoring prefills in a median
+$1.27$\,s against eager's $3.73$\,s, a factor of $2.9$, and reaches
+$16{,}384$ tokens with no allocator pressure, where eager at $4{,}096$
+already thrashes.
 
 A scope limit follows and we state it rather than let the arm count drift:
 window scoring produces the windowed score only, so H2O, VATP and the
@@ -584,6 +586,128 @@ evidence of run-to-run determinism we have. And token retention is
 quantization changes how a surviving entry is stored and never which
 entries survive, so retention must be invariant under it, and it measures
 as exactly invariant rather than merely close.
+
+\subsection{What the method costs}
+\label{sec:results:cost}
+
+\input{tab_cost}
+\input{tab_throughput}
+\input{tab_memory}
+
+Everything reported so far is accuracy per retained token. A cache policy is
+also a claim about time and memory, and this section measures that claim on
+the runs we have rather than asserting it. Every result row in this study
+already carries its own prefill time, probe time, compression time, decode
+time, decode throughput and peak memory, so none of what follows required a
+new experiment; it required reading telemetry that was recorded alongside the
+accuracy numbers and never analysed.
+
+One rule governs the analysis. Timing cannot be pooled across accelerators,
+because the Qwen replication of Section~\ref{sec:results:seeds} ran its first
+seed on an L4 and its remaining two on an A100. Everything below is therefore
+reported per configuration, and obeying that rule is what produced the
+section's main result.
+
+Table~\ref{tab:cost} gives the per-prompt median time for the five
+configurations we can report, identified by model, accelerator, context length
+and attention backend. Its prefill column is the cost of the forward pass over
+the prompt, which ranges from $0.898$\,s for Qwen on an A100 to $5.751$\,s for
+the same model at $16{,}384$ tokens on an L4. The three remaining columns
+decompose what compression itself costs. The bookkeeping column is the full
+arm, which evicts nothing and so measures only the machinery of walking the
+cache: $7$ to $18$\,ms. The SnapKV column adds that policy's windowed scoring
+and top-$k$ selection, $15$ to $19$\,ms above the floor. The quota column adds
+the role apportionment on top of SnapKV's scoring, and the increment is $17$
+to $20$\,ms in every configuration, across three different accelerators and a
+factor of four in context length. A fixed-cost sort and apportion step is
+exactly what should behave that way, and the stability across hardware is the
+evidence that the allocator is not doing anything that scales with the
+problem.
+
+Two costs are absent from that table because they belong to specific
+configurations. The learned probe, measured directly rather than inferred from
+a difference, takes a median $5.36$\,ms on the $2{,}800$-row identifier sweep,
+$5.30$\,ms on the wide probe sweep and $5.29$\,ms on the key-quota sweep.
+That is six tenths of one percent of the prefill it rides on, and the
+agreement to two decimal places across three runs is what a
+$9{,}219$-parameter linear layer applied once per token should look like.
+Quantization is the larger cost: matched on identical prompts, arms and
+budgets, INT4 adds a median $59.7$\,ms to the compression step on the L4 and
+$78.3$\,ms on the T4, and INT2 adds $81.9$\,ms. Quantization therefore costs
+two to three times the eviction and allocation it follows, which is worth
+stating plainly, because the compression ratios of
+Section~\ref{sec:results:quant} are the paper's most attractive numbers and
+they are also its slowest configuration to produce.
+
+Prefill deserves one caution. In the Qwen runs the recorded prefill is
+byte-identical across all arms for every prompt, because it is measured once
+per prompt and copied onto each arm's row. That is not independent evidence
+that the allocator leaves prefill alone; the structural argument is what
+carries the point, since compression runs after the prefill has completed and
+cannot enter it. We say so rather than present a copied value as a
+measurement.
+
+Table~\ref{tab:throughput} is the section's main result, and it is not the one
+we expected to report. Each cell is the median over prompts of the ratio
+between the quota arm's decoding throughput and the same prompt's throughput
+with an uncompressed cache, so a positive number means compression made
+decoding faster on that prompt. Reading down the table, the sign changes. On
+Phi-3 at $1{,}800$ tokens on a T4, compression makes decoding $3$ to $6$
+percent \emph{slower}. On Qwen at $4{,}096$ tokens on an A100 it is $2$ to $3$
+percent slower. On the same model and context on an L4 it is $15$ to $19$
+percent faster, and at $16{,}384$ tokens on that same L4 it is $62$ to $97$
+percent faster, with the largest gain at the smallest budget.
+
+The explanation is that compression only pays when the cache is what limits
+decoding. At short context on a T4, and at moderate context on an A100 with
+ample bandwidth, it is not, and the eviction machinery is then pure overhead.
+As context grows and as the accelerator becomes more bandwidth-limited, the
+cache starts to bind and the saving appears. Two checks were needed before we
+would state that. Compressed arms emit a median of ten generated tokens
+against the full arm's eleven, so the ratio could have been an artefact of
+output length; restricted to pairs that generated exactly the same number of
+tokens, all five configurations keep their sign and very nearly their
+magnitude, at $-3.9$, $-2.5$, $+18.1$, $+16.8$ and $+79.4$ percent, and the
+seconds-per-token ratios agree with each. And the first version of the comparison moved
+backend and context together, which the fourth row fixes: holding the L4 and
+SDPA fixed, $4{,}096$ tokens gives $+15$ to $+19$ percent and $16{,}384$ gives
+$+62$ to $+97$, so the rise is context and not backend. The eager and SDPA
+rows at $4{,}096$ also sit on top of each other, so the backend that mattered
+so much for prefill in Section~\ref{sec:results:backend} barely touches decode
+throughput.
+
+We record the negative cells rather than the best one because a single pooled
+figure would have been wrong in both directions. It would have reported
+something near $+19$ percent as a property of the method, when the honest
+claim is that the throughput benefit is a property of the deployment regime,
+is absent in the regime our own headline experiments ran in, and becomes large
+only at long context on a bandwidth-limited accelerator.
+
+Table~\ref{tab:memory} reports peak memory, and its first two rows carry the
+quantitative form of a limitation this paper has until now stated only in
+words. Compression lowers the decode-time peak by $435$\,MB at $4{,}096$
+tokens and by $1{,}721$\,MB at $16{,}384$, the latter being $9.8$ percent of
+the uncompressed peak. But the prefill peak in the same runs is unchanged,
+because the prompt must be processed in full before anything can be evicted,
+and that prefill mark is the one that decides whether a model fits on a given
+card at all. The decode peak is also identical across SnapKV, the multiplier
+arm and the quota arm, which is the matched-cache design asserting itself in
+the memory counter.
+
+The table's lower rows price the eager-attention requirement that
+Section~\ref{sec:conclusion:limits} names as this study's main cost. On the
+same fifty Phi-3 prompts at $1{,}800$ tokens, eager prefill peaks $713$\,MB
+above SDPA, which is $8$ percent. On Qwen at $4{,}096$ tokens on the same L4
+the gap is $4{,}213$\,MB, which is $27$ percent. The cost of materialising the
+attention matrix grows with context, as a quadratic object should, so a single
+adjective does not describe it: it is a modest overhead at the short prompts
+of our headline experiments and a serious one at the lengths the method is
+meant for.
+
+Two components of the review's cost request remain unmeasured. We report no
+end-to-end serving throughput under concurrent requests, because every
+measurement here is single-stream, and no cost for the fused scoring kernel
+that a deployment would need, because no such kernel exists in this codebase.
 
 \subsection{The premise does not replicate}
 \label{sec:results:bias}
