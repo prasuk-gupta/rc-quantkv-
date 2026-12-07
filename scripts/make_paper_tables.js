@@ -103,7 +103,8 @@ ${rows}
 Headline model   & Phi-3-mini-4k-instruct, 3.8\\,B, \\texttt{fp16} \\\\
 Pilot model      & Qwen2.5-0.5B-Instruct (CPU; pipeline only) \\\\
 Hardware         & single NVIDIA T4 (16\\,GB) \\\\
-Attention        & eager (scores need a materialised $A$) \\\\
+Attention        & eager (scores need a materialised $A$); \\\\
+                 & SDPA for Section~\\ref{sec:results:longctx} only \\\\
 Prompt length    & $1{,}800$ tokens \\\\
 Budgets $\\beta$  & ${BUDGETS.map((b) => `${Math.round(b * 100)}\\%`).join(", ")} \\\\
 Precisions       & \\texttt{fp16}, INT4, INT2, INT4+delim, INT2+delim \\\\
@@ -377,7 +378,60 @@ ${rows}
 
 // ------------------------------------------------------------ attention bias
 {
+  // Review 2, item 6. The per-format bias numbers were previously read from
+  // figures/week4/bias_phi3.json, which was transcribed by hand from a Colab
+  // run whose artefacts were believed lost. Those artefacts were recovered
+  // (artifacts/MANIFEST.json records a sha256 per file), so the table is now
+  // derived from them. The transcription is retained only for the Qwen pilot
+  // numbers and as a cross-check: every field is asserted against it below,
+  // and all 42 (6 formats x 7 fields) agreed when this was written.
   const B = JSON.parse(fs.readFileSync(path.join(ROOT, "figures/week4/bias_phi3.json"), "utf8"));
+  {
+    const order = B.by_format.map((r) => r.format);
+    const derived = order.map((fmt) => {
+      const a = JSON.parse(
+        fs.readFileSync(
+          path.join(ROOT, `artifacts/attention_bias_Phi-3-mini-4k-instruct_${fmt}.json`),
+          "utf8"
+        )
+      );
+      const s4 = a.summary.skip4;
+      const rv = s4.ratios_vs_value;
+      const sp = a.per_sample_spread;
+      return {
+        format: fmt,
+        delim_tok_frac: a.delimiter_token_fraction,
+        delim_over_value: rv.delimiter.normed,
+        key_over_value: rv.key.normed,
+        delim_over_value_raw: rv.delimiter.raw,
+        value_l1_ratio: rv.delimiter.value_l1,
+        // NOTE: the transcription's "per_doc_half" is the standard deviation
+        // of the per-document normalised ratio over the 8 documents, not a
+        // confidence-interval half-width. The paper's prose says so.
+        per_doc_mean: sp.delim_normed.mean,
+        per_doc_half: sp.delim_normed.std,
+        per_doc_n: sp.delim_normed.n,
+      };
+    });
+    // Cross-check against the transcription at the precision it was written to.
+    for (let i = 0; i < derived.length; i++) {
+      const d = derived[i];
+      const o = B.by_format[i];
+      for (const k of Object.keys(d)) {
+        if (k === "format" || k === "per_doc_n") continue;
+        const dp = (String(o[k]).split(".")[1] || "").length;
+        const a = Number(d[k].toFixed(dp));
+        if (a !== o[k]) {
+          throw new Error(
+            `bias artefact disagrees with transcription: ${d.format}.${k} ` +
+              `artefact ${a} vs transcribed ${o[k]}`
+          );
+        }
+      }
+    }
+    B.by_format = derived;
+    B._source = "artifacts/attention_bias_Phi-3-mini-4k-instruct_<format>.json";
+  }
   const rows = B.by_format
     .map(
       (r) =>

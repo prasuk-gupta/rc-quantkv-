@@ -343,7 +343,7 @@ reports the pooled result at $n = 600$ per cell.
 One caveat on that table is established later and we flag it here rather
 than let a reader meet it as a contradiction. Its accuracies were measured
 under eager attention, which Section~\ref{sec:results:backend} shows
-depresses Qwen's absolute accuracy by roughly $0.30$ even on an
+depresses Qwen's absolute accuracy by roughly $0.28$ even on an
 uncompressed cache. The full-cache $0.655$ below is therefore an eager
 measurement and not this model's ceiling; the same prompts score $0.960$ on
 a fused backend. The \emph{comparisons} in the table are unaffected, for
@@ -541,7 +541,7 @@ exceed the evidence.
 Two consequences, separated because they are not equally severe.
 
 First, \emph{absolute} accuracy levels for Qwen in this paper come from
-eager prefills and are depressed by roughly $0.30$ at the full cache.
+eager prefills and are depressed by roughly $0.28$ at the full cache.
 Table~\ref{tab:seeds} is affected throughout, and its full-cache $0.655$
 should be read as an eager measurement rather than as this model's ceiling.
 We label rather than restate: the banked numbers are what those runs

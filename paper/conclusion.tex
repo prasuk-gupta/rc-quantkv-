@@ -120,7 +120,7 @@ expectation---that it would \emph{grow} with context---is not supported.
 
 The substitution also cost us a clean reading of our own absolute numbers.
 Section~\ref{sec:results:backend} reports that eager attention depresses
-Qwen's accuracy by roughly $0.30$ even with the cache intact, which means
+Qwen's accuracy by roughly $0.28$ even with the cache intact, which means
 every absolute Qwen figure in this paper is an eager measurement and
 understates the model. We label those numbers rather than restate them, and
 we show that the comparisons built on them are internally valid and
@@ -204,10 +204,19 @@ All $3{,}630$ evaluations are recorded in a single JSONL file, one row per
 source), and every number in this paper is derived from it by script:
 scripts/report\_numbers.py computes the statistics and
 scripts/make\_paper\_tables.js emits the \LaTeX{} tables, so no
-reported figure is transcribed by hand. The sole exceptions are the Phi-3
-attention-bias and probe-quality tables, transcribed from a Colab run whose
-artefacts did not survive the runtime and marked as such in
-figures/week4/. The suite contains $552$ tests, including one that
+reported figure is transcribed by hand. Two tables were for a time
+exceptions, having been transcribed by hand from a Colab run whose artefacts
+were believed not to have survived the runtime. Those artefacts were
+subsequently recovered and are archived with a sha256 digest per file. The
+attention-bias table of Table~ef{tab:bias} is now derived from them
+directly: all forty-two values it reports, six formats by seven quantities,
+agree with the transcription at the precision the paper prints, and the table
+generator asserts that agreement on every run rather than trusting it. The
+probe-quality table remains transcribed, because the per-format breakdown it
+reports was not among the recovered files. The probe checkpoint itself was
+recovered, and the held-out report stored inside it gives a macro-F1 of
+$0.947$, which is the figure the paper reports, so the transcription is
+corroborated at the level of the headline number but not format by format. The suite contains $552$ tests, including one that
 decodes through an evicted cache and checks the result against a full cache
 with the same positions masked, one that asserts every arm at a given
 budget retains an identical token count, and one that asserts quantization
