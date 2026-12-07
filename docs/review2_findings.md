@@ -1955,3 +1955,79 @@ invariance n=50 cannot establish.
   the row. Any future analysis that FILTERS on `attn_backend` silently drops
   every banked row, which is exactly the bug that produced "0 matched pairs"
   on the first attempt here.
+
+## FINDING 18 — compression's throughput effect changes sign with context length and GPU
+
+Review item 7 asks for computational overhead: prefill latency, probe latency,
+quota-allocation time, quantization time, decoding tokens/sec and peak GPU
+memory. All but peak memory are already recorded on every result row
+(`prefill_seconds`, `compress_seconds`, `decode_seconds`,
+`decode_tokens_per_second`), so this is an analysis, not a run. Peak memory is
+not on the rows and remains open.
+
+`paper/tab_seeds.tex` forbids pooling telemetry across GPUs: seed 1234 ran on
+an L4 and seeds 777/999 on an A100. Obeying that is what produced the finding.
+
+**Prefill is arm-invariant.** Within a run every arm records the same prefill
+to three decimals (Qwen L4 4096: 3.728 s for full, SnapKV, multipliers and
+quotas alike), because compression happens after the prefill. The allocator
+therefore adds nothing to prefill by construction, and the measurement
+confirms it rather than assuming it.
+
+**Quota allocation costs 17-20 ms once per prompt.** Median
+`compress_seconds`, fp cells:
+
+| run | GPU | floor (full arm) | SnapKV | quotas | quota premium |
+|---|---|---|---|---|---|
+| Phi-3 1800 | T4 | 17.9 ms | 36.0 ms | 56.3 ms | +20.3 ms |
+| Qwen-7B 4096 | L4 | 7.8 ms | 26.4 ms | 43.3 ms | +16.9 ms |
+| Qwen-7B 4096 | A100 | 8.4 ms | 23.3 ms | 42.8 ms | +19.5 ms |
+
+The floor is the full arm, which evicts nothing, so it measures bookkeeping
+only. SnapKV's scoring and top-k costs 15-19 ms above that floor, and the role
+quotas cost a further 17-20 ms. The premium is stable across three GPUs, which
+is what a small fixed-cost sort-and-apportion step should look like.
+
+**Probe latency is below measurement noise.** On 200 pairs matched on
+(sample_id, arm, budget, precision), predicted labels against oracle labels
+move prefill by a median of +7 ms and a mean of -0.3 ms, and compression by
++0.9 ms median. The two statistics disagree in sign, so the honest reading is
+that a 9,219-parameter linear layer applied to one hidden state per token
+costs less than the run-to-run spread of the prefill timer. We report it as
+bounded, not as measured.
+
+**Decode throughput: the sign flips.** Median per-prompt ratio of compressed
+to full-cache `decode_tokens_per_second`, quota arm, paired on sample_id:
+
+| run | GPU | B=0.05 | B=0.10 | B=0.20 | B=0.30 |
+|---|---|---|---|---|---|
+| Phi-3 1800 | T4 | -3.7% | -3.8% | -3.1% | -6.3% |
+| Qwen-7B 4096 | A100 | -1.8% | -2.4% | -2.7% | -2.7% |
+| Qwen-7B 4096 | L4 | --- | --- | +19.0% | +17.5% |
+| Qwen-7B 16384 | L4 SDPA | +97.4% | +92.6% | +79.2% | +61.6% |
+
+n = 200 per cell for the 4096 runs, 50 for Phi-3 and for 16k.
+
+Compression only pays when the KV cache is the decode bottleneck. At 1,800
+tokens on a T4 and at 4,096 on an A100 it is not, and the eviction bookkeeping
+makes decoding 2-6% *slower*. On an L4 at 4,096 the cache begins to bind and
+throughput rises 18%. At 16,384 on the same L4 it nearly doubles, and the gain
+is largest at the smallest budget, which is the ordering the mechanism
+predicts.
+
+**Why this matters beyond item 7.** A single pooled number would have been
+wrong in both directions. Had we pooled we would have reported something near
++19% as a flat property of the method; the honest result is that the
+throughput benefit is a property of the deployment regime, is absent in the
+regime our own headline Phi-3 experiments ran in, and becomes large only at
+long context on a bandwidth-limited accelerator. We report the sign change,
+including the cells where our own method is slower.
+
+**Correction to a drafted sentence.** `paper/results.tex` said SDPA window
+scoring runs the same prompts "at 1.6 s against eager's 4 s". Measured on the
+same L4 at the same 4,096 tokens, the medians are 1.270 s (SDPA, window) and
+3.728 s (eager), a 2.94x reduction. The drafted figures were recalled, not
+read; they are replaced with the measured ones. Separately, the banked
+4096-token Qwen rows that carry no `gpu` field have a prefill median of
+3.734 s against the L4-labelled rows' 3.728 s, which is consistent with those
+rows also being L4 and is weak evidence for treating them as such.
