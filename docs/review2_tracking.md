@@ -432,3 +432,52 @@ failure of the method.
 * GATE BEFORE ANY GPU TIME. A free CPU smoke test (cpu_pilot profile,
   Qwen2.5-0.5B, ~10 examples) must show the quota arm does not collapse
   under MAPPING D. If it does, the mapping is wrong and no L4 time is spent.
+
+### Item 2 -- MEASURED FORMAT of InfiniteBench Retrieve.KV, 2026-12-08
+
+Read from the real file by HTTP range request (no dataset download), not from
+any paper's example. Three facts contradict what a reasonable guess would
+have produced, and the fourth is a sampling trap.
+
+1. THERE IS WRAPPER TEXT. `context` begins `JSON data:\n{` -- so
+   `json.loads(context)` RAISES. The loader must slice from the first `{`.
+2. `answer` IS A LIST (`['5e6b...']`), not a string.
+3. Keys AND values are both 36-char UUIDs. This confirms the role
+   pre-registration above: the keys are unique per-pair data, not field
+   names, so MAPPING D (no KEY tokens) is correct under the paper's own
+   definition at methodology.tex:169.
+4. Fields are `id, context, input, answer, options`; the question is
+   `\nKey: "<uuid>"\nThe value associated with the specified key is: `.
+   Every example has EXACTLY 2500 pairs and ~200,011 context chars.
+   File: 105,107,890 bytes, 500 examples, ~210,216 bytes each.
+
+### THE SAMPLING TRAP -- needle depth is a deterministic sweep, not random
+
+Verified at three widely separated points in the file:
+
+| example id | queried-key index | depth |
+|---|---|---|
+| 0   | 0    | 0.000 |
+| 250 | 1250 | 0.500 |
+| 495 | 2475 | 0.990 |
+
+and ids 0..13 give indices 0, 5, 10, ... 65. So exactly:
+
+    queried_key_index = 5 * id        depth = id / 500
+
+CONSEQUENCE, and this is why it is recorded before any run: taking "the
+first 200 examples" -- the obvious subsample, and what n>=200 invites --
+tests ONLY needles in the first 40% of the document. For a cache-EVICTION
+paper that is not a minor bias. Sink tokens are always protected, so early
+needles are systematically easier for every arm, which would inflate all
+accuracies AND could distort the between-arm comparison, since the arms
+differ precisely in what they retain outside the protected regions.
+
+PRE-REGISTERED SAMPLING RULE: select example ids by uniform stride over the
+full 500, `ids = [round(k * 500 / n) for k in range(n)]`, giving depth
+coverage 0.000-0.998 at any n. Record `needle_depth = id/500` on every row so
+the depth distribution is auditable after the fact and can be regressed
+against accuracy. NEVER use a contiguous id prefix.
+
+This also gives item 2 something the synthetic generator cannot: a needle
+depth axis that is exact rather than approximate, on public data.
