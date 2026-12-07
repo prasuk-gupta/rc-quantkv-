@@ -121,6 +121,39 @@ the tempting one-line change, multiply the scores, captures only a
 small part of the available benefit, and the apportionment machinery of
 Algorithm~\ref{alg:quota} is what earns the rest.
 
+\subsection{Is any of this better than chance?}
+\label{sec:results:random}
+
+\input{tab_random}
+
+Every comparison so far has been between one attention-derived policy and
+another, which leaves open a question worth answering explicitly: how much
+of the surviving accuracy is owed to the scoring at all, rather than to the
+sheer number of tokens kept? Table~\ref{tab:random} answers it by adding a
+baseline that keeps a uniformly random subset of the same size. The sweep is
+self-contained, so the four arms are measured on the same $200$ prompts at
+every budget rather than assembled from separate runs; it is Phi-3-mini at
+full precision with oracle labels on one seed, and a full cache scores
+$0.880$ on these prompts.
+
+The columns read left to right as a ladder. Random eviction answers nothing
+at all at the four tightest budgets, and only at $50\%$, where it is keeping
+every other token, does it recover $0.220$. SnapKV, which differs from it
+only in choosing by windowed attention mass, reaches $0.485$ at the same
+budget and is already separated from chance at $20\%$. The two role-aware
+arms sit above that, and the quota arm beats the random baseline on $140$
+prompts at a $30\%$ budget while losing on none. So the ordering of the whole
+paper survives its weakest possible control, and the margin between chance
+and SnapKV is a reasonable estimate of what the attention score contributes
+before any notion of role enters.
+
+Two things in the table are worth not overstating. The $5\%$ row is a floor:
+all four arms score zero, so it discriminates nothing, and the $p$ of $1$
+there records an absence of evidence rather than an equivalence. And the
+random arm is a single seed, which for an arm whose entire content is a
+random draw is the one place extra seeds would most obviously be worth
+having; we report it as one draw and do not attach an interval to it.
+
 \subsection{The mechanism: what each policy retains}
 \label{sec:results:mechanism}
 
