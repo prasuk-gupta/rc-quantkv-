@@ -1737,3 +1737,88 @@ item 4 was originally about.
    be disclosed.
 2. Test whether Phi-3 shows the same gap. One full-arm run, both backends.
 3. State the eager caveat explicitly wherever an absolute em is quoted.
+
+---
+
+## FINDING 16 -- INT4 on a clean backend. The quota gain survives; multipliers still do not separate.
+
+Date 2026-12-08. Qwen2.5-7B-Instruct, L4, bf16, 4096 tokens, oracle roles,
+seed 1234, n=50/cell (25 json + 25 xml), budgets 0.05 / 0.10, fp and INT4.
+File on Drive: `int4_sdpa_4k.jsonl`, 700 rows. Provenance CHECKED, not assumed:
+all 700 rows carry `attn_backend=sdpa`, `score_mode=window`,
+`window_scorer=window-v2`, `dtype=bfloat16` -- one `Counter` over the file, no
+mixed-backend rows.
+
+### Why this run existed
+
+Every banked Qwen INT4 row was prefilled under EAGER, and FINDING 15 showed
+eager depresses Qwen accuracy by ~0.28 em on an uncompressed cache. Arm
+CONTRASTS are backend-invariant (both arms in one file share a backend), so the
+INT4 claim was never in danger; the absolute INT4 levels were. This re-measures
+the low-budget INT4 cells on the clean backend.
+
+### Two checks that came free
+
+DETERMINISM. The fp cells here repeat the `anchor_sdpa_4k.jsonl` configuration
+exactly. Independent process, different day, and the em values are identical:
+snapkv/mult/quota = 0.020 / 0.040 / 0.260 at B=0.05 and 0.320 / 0.400 / 0.640 at
+B=0.10, matching FINDING 14's matched-cache rows ~207 and ~414 to three decimals.
+The pipeline is reproducible given the seed; this had not previously been shown.
+
+KEPT-SET INVARIANCE UNDER QUANTIZATION. `needle_ret` is IDENTICAL between fp and
+INT4 in all six arm/budget cells (0.241, 0.394, 0.284, 0.461, 0.383, 0.595).
+Quantization changes how surviving entries are STORED, never which survive, so
+retention must be invariant -- and it measures as exactly invariant. This is the
+design claim of the method verified as an identity rather than argued.
+
+### Results (em, n=50)
+
+| budget | quant | snapkv | multipliers | quotas | compression |
+|---|---|---|---|---|---|
+| 0.05 | fp   | 0.020 | 0.040 | 0.260 | 19.95x |
+| 0.05 | int4 | 0.040 | 0.080 | 0.280 | 35.84x |
+| 0.10 | fp   | 0.320 | 0.400 | 0.640 |  9.99x |
+| 0.10 | int4 | 0.340 | 0.400 | 0.600 | 24.88x |
+
+Full cache: 0.960 fp, 0.920 int4. INT4 costs at most 2 prompts in 50 in any
+cell and is positive in four of seven, i.e. indistinguishable from free, while
+nearly doubling compression at B=0.05.
+
+### Tests (exact McNemar on discordant pairs)
+
+| contrast | quant | budget | A | B | b/c | p |
+|---|---|---|---|---|---|---|
+| quota vs snapkv | int4 | 0.05 | 0.280 | 0.040 | 12/0 | 0.0005 |
+| quota vs snapkv | int4 | 0.10 | 0.600 | 0.340 | 14/1 | 0.0010 |
+| quota vs snapkv | fp   | 0.05 | 0.260 | 0.020 | 12/0 | 0.0005 |
+| quota vs snapkv | fp   | 0.10 | 0.640 | 0.320 | 19/3 | 0.0009 |
+| mult  vs snapkv | int4 | 0.05 | 0.080 | 0.040 |  2/0 | 0.5000 |
+| mult  vs snapkv | int4 | 0.10 | 0.400 | 0.340 |  4/1 | 0.3750 |
+
+Correction family for this run: 2 budgets x 3 contrasts x 2 precisions = 12
+tests, Bonferroni 0.0042. All four quota-vs-SnapKV cells clear it. Neither
+multiplier cell comes close.
+
+### What this establishes
+
+1. The quota advantage over SnapKV holds under INT4 KV storage on a clean
+   backend, at both low budgets, with the same effect size as fp. The INT4
+   claim no longer rests on eager rows at these budgets.
+2. Multipliers are NOT separable from SnapKV under INT4 at 4k. FINDING 14 found
+   the same at 16k across four matched caches. Two independent settings now
+   agree, so the paper should present the multiplier arm as an ablation that
+   fails to beat the baseline, not as a contribution.
+3. FINDING 15 is corroborated independently. Full-cache em is 0.960 here
+   against 0.680 in the banked eager file -- a second observation of the eager
+   deficit at a different budget grid, from a separately-provisioned runtime.
+
+### Scope limits to state in the paper
+
+* INT4 under SDPA covers budgets 0.05 and 0.10 ONLY. Budgets 0.20 and 0.30
+  remain eager-only, so their absolute INT4 levels keep the FINDING 15 caveat.
+  The contrasts there are unaffected.
+* Multipliers vs SnapKV was tested here under INT4 but NOT under fp at these
+  budgets. The fp means (0.040 vs 0.020, 0.400 vs 0.320) are close enough that
+  a null is likely, but it is untested and must not be reported as tested. The
+  rows are banked in `int4_sdpa_4k.jsonl` and the test is free to run.
+* Single seed (1234), as everywhere else in this project.
