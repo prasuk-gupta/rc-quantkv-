@@ -1,0 +1,240 @@
+{
+ "note": "Raw experiment outputs recovered from Google Drive 2026-12-08. Large .jsonl are gitignored; this manifest is the committed provenance record.",
+ "source": "MyDrive/rc_quantkv_results and MyDrive/rc_quantkv/out",
+ "files": [
+  {
+   "file": "ablation_Phi-3-mini-4k-instruct.jsonl",
+   "bytes": 5295471,
+   "sha256": "61676742eeba9ca84428ffda2cce7e375a9149c5c666527993e22e2795ddd5a7",
+   "drive_path": "results/ablation_Phi-3-mini-4k-instruct.jsonl"
+  },
+  {
+   "file": "anchor_sdpa_4k.jsonl",
+   "bytes": 1388492,
+   "sha256": "8a289a991cedf71b3e77574aadcfdadb1b9ab79b15e8ba0bb82c251cba70b080",
+   "drive_path": "rc_quantkv_results/anchor_sdpa_4k.jsonl"
+  },
+  {
+   "file": "attention_bias_Phi-3-mini-4k-instruct_csv.json",
+   "bytes": 11450,
+   "sha256": "49627a51a2105cb646edf17df40801ebe68a8318269b013f97ac0d96870e4397",
+   "drive_path": "results/attention_bias_Phi-3-mini-4k-instruct_csv.json"
+  },
+  {
+   "file": "attention_bias_Phi-3-mini-4k-instruct_html_table.json",
+   "bytes": 11469,
+   "sha256": "8114737cbf0e70ed4403e4c5143e68b42452833c39049d5e6920e82b22f9812a",
+   "drive_path": "results/attention_bias_Phi-3-mini-4k-instruct_html_table.json"
+  },
+  {
+   "file": "attention_bias_Phi-3-mini-4k-instruct_json.json",
+   "bytes": 11464,
+   "sha256": "09215523b877a249a163ad42ec370a3ac633a6256c7f8b55e6e519c2eeb3798a",
+   "drive_path": "results/attention_bias_Phi-3-mini-4k-instruct_json.json"
+  },
+  {
+   "file": "attention_bias_Phi-3-mini-4k-instruct_json_compact.json",
+   "bytes": 11452,
+   "sha256": "e92d8d28cb7534b5c91e244d7a5ea4b1c5404fcf4608c6368c1e4117fbae8326",
+   "drive_path": "results/attention_bias_Phi-3-mini-4k-instruct_json_compact.json"
+  },
+  {
+   "file": "attention_bias_Phi-3-mini-4k-instruct_xml.json",
+   "bytes": 11446,
+   "sha256": "07dc822f0267898d61c57828a4bbcc42c10c52f6a21ba93b9edaa015b2400b62",
+   "drive_path": "results/attention_bias_Phi-3-mini-4k-instruct_xml.json"
+  },
+  {
+   "file": "attention_bias_Phi-3-mini-4k-instruct_yaml.json",
+   "bytes": 11460,
+   "sha256": "043ba6c3d5e29cfff95235b7113225421124260ffc7dccc4f768209a48096a2d",
+   "drive_path": "results/attention_bias_Phi-3-mini-4k-instruct_yaml.json"
+  },
+  {
+   "file": "eval_Phi-3-mini-4k-instruct_t4_phi3.jsonl",
+   "bytes": 16878,
+   "sha256": "304c83d67529973996b7b21a83d2964d070b77cd51694008f5f67d10bdb7cdcd",
+   "drive_path": "results/eval_Phi-3-mini-4k-instruct_t4_phi3.jsonl"
+  },
+  {
+   "file": "findings_Phi-3-mini-4k-instruct.json",
+   "bytes": 6515,
+   "sha256": "0a3eaab3eccd2e662bfbc0e69379877601b01872bdb802176bf32a94fabf710e",
+   "drive_path": "week4/findings_Phi-3-mini-4k-instruct.json"
+  },
+  {
+   "file": "int4_sdpa_4k.jsonl",
+   "bytes": 1485855,
+   "sha256": "4a9efac0073cece398e446a9de93bd4151270d44d63e55778227e41b843411a0",
+   "drive_path": "rc_quantkv_results/int4_sdpa_4k.jsonl"
+  },
+  {
+   "file": "kept_eager_4k.json",
+   "bytes": 478391,
+   "sha256": "13fee958e589aec1ba6289375e3495b09d43cbd55565bc81209f3736f937e74d",
+   "drive_path": "rc_quantkv_results/kept_eager_4k.json"
+  },
+  {
+   "file": "kept_sdpa_4k.json",
+   "bytes": 478392,
+   "sha256": "182b9cbf06a94110be4803c938163f0bc5809fe51c59819b1b10ae40f0c34ffb",
+   "drive_path": "rc_quantkv_results/kept_sdpa_4k.json"
+  },
+  {
+   "file": "longctx_sdpa_16k.jsonl",
+   "bytes": 1393958,
+   "sha256": "1a5253f61daf3e19ffcb4df67cd8037d22d6eb102b6001033d6b09f2fcbe35d3",
+   "drive_path": "rc_quantkv_results/longctx_sdpa_16k.jsonl"
+  },
+  {
+   "file": "longctx_sdpa_16k_matched.jsonl",
+   "bytes": 1397058,
+   "sha256": "573ce4c92a0a097eedc72681a6a7993f15b1dd6c906e5d33994b92c6f36a6177",
+   "drive_path": "rc_quantkv_results/longctx_sdpa_16k_matched.jsonl"
+  },
+  {
+   "file": "phi3_eager_none.jsonl",
+   "bytes": 96928,
+   "sha256": "ca2e5d58574eda7e3d8a861c65bc815d306c84c538f31f108ec7d511e47e8238",
+   "drive_path": "rc_quantkv_results/phi3_eager_none.jsonl"
+  },
+  {
+   "file": "phi3_full_eager.jsonl",
+   "bytes": 96931,
+   "sha256": "22091e3d9aa5234a91bc846e5591f4b70921387f29140477c22228e26aa7bf85",
+   "drive_path": "rc_quantkv_results/phi3_full_eager.jsonl"
+  },
+  {
+   "file": "phi3_sdpa_none.jsonl",
+   "bytes": 96854,
+   "sha256": "8eeb44bc5d7ff35920c5e5fbf933352e40791e637da64323e288bef27d98aa2b",
+   "drive_path": "rc_quantkv_results/phi3_sdpa_none.jsonl"
+  },
+  {
+   "file": "r2_bias_phi3.json",
+   "bytes": 11488,
+   "sha256": "9e54b089b4ec7aa74c3e254284555b19fbbc0ddb85b926bec223c8ed7f9c3377",
+   "drive_path": "rc_quantkv_results/r2_bias_phi3.json"
+  },
+  {
+   "file": "r2_ctx_phi3.jsonl",
+   "bytes": 1235838,
+   "sha256": "b1dc96e5cce60405dd7d15f0f13717d4f706e7a48951d42850f2c2fb058da882",
+   "drive_path": "rc_quantkv_results/r2_ctx_phi3.jsonl"
+  },
+  {
+   "file": "r2_id_phi3.jsonl",
+   "bytes": 5766332,
+   "sha256": "a925352447ceb98a53ec718e6868d4af1cb6a541a585e3c5f9761c5cfeae68a1",
+   "drive_path": "rc_quantkv_results/r2_id_phi3.jsonl"
+  },
+  {
+   "file": "r2_probe_keyquota.jsonl",
+   "bytes": 2236268,
+   "sha256": "88c6999f818a67f0b52cc16bf3e63f5ce4d945801ed885116b8121580750845f",
+   "drive_path": "rc_quantkv_results/r2_probe_keyquota.jsonl"
+  },
+  {
+   "file": "r2_probe_wide.jsonl",
+   "bytes": 3194730,
+   "sha256": "7563d2a26ece8d08df6f3bed2bf1d74af9ba01a71a88590d2ca25725f1b4e12e",
+   "drive_path": "rc_quantkv_results/r2_probe_wide.jsonl"
+  },
+  {
+   "file": "r2_quant_formats.jsonl",
+   "bytes": 7415961,
+   "sha256": "e4c4fb321be75a609f1d5ac61db71ec12b2239445d981462889162267b38212e",
+   "drive_path": "rc_quantkv_results/r2_quant_formats.jsonl"
+  },
+  {
+   "file": "r2_quota_sweep.jsonl",
+   "bytes": 4636915,
+   "sha256": "e3b95ea25cdeab6afd249d7692229b6bff25d88f48ccafa445b3da457a4cc970",
+   "drive_path": "rc_quantkv_results/r2_quota_sweep.jsonl"
+  },
+  {
+   "file": "r2_qwen7b_T1800.jsonl",
+   "bytes": 2795884,
+   "sha256": "d2a85984661199c0d7cadc8bb13b790e4781a871a0ccf79ae3b07222ca582c6b",
+   "drive_path": "rc_quantkv_results/r2_qwen7b_T1800.jsonl"
+  },
+  {
+   "file": "r2_qwen7b_T4096.jsonl",
+   "bytes": 7820869,
+   "sha256": "89fe25935c801335e6bc115a96cc758831fab1297330e6b9f71c78462fe11872",
+   "drive_path": "rc_quantkv_results/r2_qwen7b_T4096.jsonl"
+  },
+  {
+   "file": "r2_qwen7b_lowbud.jsonl",
+   "bytes": 5743850,
+   "sha256": "bc7a06966a616730133e6c26ecb73082f7fb94ac3f9ea19592aa2e4b3ea4a917",
+   "drive_path": "rc_quantkv_results/r2_qwen7b_lowbud.jsonl"
+  },
+  {
+   "file": "r2_qwen7b_main.jsonl",
+   "bytes": 5757885,
+   "sha256": "9de414bdc1ebae9b66025acd212ecdbc1666de2628f68e74c11950ddcf2b0163",
+   "drive_path": "rc_quantkv_results/r2_qwen7b_main.jsonl"
+  },
+  {
+   "file": "r2_qwen7b_seed999.jsonl",
+   "bytes": 10793795,
+   "sha256": "43b4fd89b985e2fea96c704b9b00eb5d0c7b47f49c478a6d81a187f671d7d947",
+   "drive_path": "rc_quantkv_results/r2_qwen7b_seed999.jsonl"
+  },
+  {
+   "file": "r2_qwen7b_seeds.jsonl",
+   "bytes": 10795022,
+   "sha256": "021bd9dcf774aec7aa99071ac23f604332a3edbfd6d210af80117bacaa56d3da",
+   "drive_path": "rc_quantkv_results/r2_qwen7b_seeds.jsonl"
+  },
+  {
+   "file": "r2_random.jsonl",
+   "bytes": 6549646,
+   "sha256": "e2d038b307044886a84e37570e6d1fa224e9befce807d9aaf53576c6b03fc86b",
+   "drive_path": "rc_quantkv_results/r2_random.jsonl"
+  },
+  {
+   "file": "r2_sentence_kv.jsonl",
+   "bytes": 3270843,
+   "sha256": "11e23ecc471eacaba342ada056d6e04322d1149d6b7719e360ed16c13ba972e3",
+   "drive_path": "rc_quantkv_results/r2_sentence_kv.jsonl"
+  },
+  {
+   "file": "smoke.jsonl",
+   "bytes": 226660,
+   "sha256": "0ffb632ba288e52d61cb8660314f3374218c4b027c8c1c89b20972eb31997ed8",
+   "drive_path": "rc_quantkv_results/smoke.jsonl"
+  },
+  {
+   "file": "smoke_qwen7b_T1800.jsonl",
+   "bytes": 111097,
+   "sha256": "588193b2f829f9dbac16fcbf675668d563825c09e6dd63797e62f9b8153263f0",
+   "drive_path": "rc_quantkv_results/smoke_qwen7b_T1800.jsonl"
+  },
+  {
+   "file": "smoke_qwen7b_T4096.jsonl",
+   "bytes": 112367,
+   "sha256": "b5aed73e0cfe2511e6101e24198b8ae3c3db93392a9b6809ae85d1eb8efe6b4c",
+   "drive_path": "rc_quantkv_results/smoke_qwen7b_T4096.jsonl"
+  },
+  {
+   "file": "smoke_sdpa_16k.jsonl",
+   "bytes": 55737,
+   "sha256": "c40d76957f9ed97e5db6c50cceb079a5954d29f3e176ebf4d77350b1a274eaef",
+   "drive_path": "rc_quantkv_results/smoke_sdpa_16k.jsonl"
+  },
+  {
+   "file": "summary.json",
+   "bytes": 307075,
+   "sha256": "070b1b66806a1ff65de8bc63acf9da8f1a0f463d8447f20f0e14c6f6507e335a",
+   "drive_path": "eval_Phi-3-mini-4k-instruct/summary.json"
+  },
+  {
+   "file": "validate_gpu.json",
+   "bytes": 7947,
+   "sha256": "96540aa0c11f3f119a1a62f75b2405fd13886bf1b6b43bb56827d4229e93e310",
+   "drive_path": "results/validate_gpu.json"
+  }
+ ]
+}

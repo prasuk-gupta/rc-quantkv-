@@ -1,0 +1,312 @@
+{
+  "checkpoint": "checkpoints/probe_gpu_multiformat.pt",
+  "model": "microsoft/Phi-3-mini-4k-instruct",
+  "seed": 99991,
+  "n_samples_per_format": 10,
+  "formats": [
+    "json",
+    "xml",
+    "csv",
+    "html_table"
+  ],
+  "per_format": {
+    "json": {
+      "n_documents": 10,
+      "delimiter_token_fraction": 0.4161435067653656,
+      "three_way": {
+        "delimiter": {
+          "precision": 0.9967776584317938,
+          "recall": 1.0,
+          "f1": 0.9983862291554599,
+          "support": 1856
+        },
+        "key": {
+          "precision": 0.870264064293915,
+          "recall": 0.9199029126213593,
+          "f1": 0.8943952802359882,
+          "support": 824
+        },
+        "value": {
+          "precision": 0.9617834394904459,
+          "recall": 0.9331460674157304,
+          "f1": 0.9472483604220131,
+          "support": 1780
+        },
+        "macro_f1": 0.9466766232711538,
+        "accuracy": 0.9585201740264893
+      },
+      "confusion": [
+        [
+          1856,
+          0,
+          0
+        ],
+        [
+          0,
+          758,
+          66
+        ],
+        [
+          6,
+          113,
+          1661
+        ]
+      ],
+      "binary_delimiter_vs_content": {
+        "content_precision": 1.0,
+        "content_recall": 0.9976958525345622,
+        "content_f1": 0.9988465974625144,
+        "accuracy": 0.9986547085201793,
+        "content_lost_to_delimiter": 6,
+        "n": 4460
+      },
+      "lexical_baseline": {
+        "content_precision": 0.9458272327964861,
+        "content_recall": 0.9923195084485407,
+        "content_f1": 0.9685157421289354,
+        "accuracy": 0.9623318385650225,
+        "content_lost_to_delimiter": 20,
+        "n": 4460
+      },
+      "lexical_punct": "\t\n\r \",:[]{}"
+    },
+    "xml": {
+      "n_documents": 10,
+      "delimiter_token_fraction": 0.4005252718925476,
+      "three_way": {
+        "delimiter": {
+          "precision": 0.9961894393032118,
+          "recall": 1.0,
+          "f1": 0.9980910826288519,
+          "support": 1830
+        },
+        "key": {
+          "precision": 0.8861788617886179,
+          "recall": 0.9638909358879882,
+          "f1": 0.9234027532650901,
+          "support": 1357
+        },
+        "value": {
+          "precision": 0.9609872611464968,
+          "recall": 0.8733719247467439,
+          "f1": 0.915087187263078,
+          "support": 1382
+        },
+        "macro_f1": 0.9455270077190067,
+        "accuracy": 0.9509739279747009
+      },
+      "confusion": [
+        [
+          1830,
+          0,
+          0
+        ],
+        [
+          0,
+          1308,
+          49
+        ],
+        [
+          7,
+          168,
+          1207
+        ]
+      ],
+      "binary_delimiter_vs_content": {
+        "content_precision": 1.0,
+        "content_recall": 0.9974443227455275,
+        "content_f1": 0.9987205264119905,
+        "accuracy": 0.9984679360910483,
+        "content_lost_to_delimiter": 7,
+        "n": 4569
+      },
+      "lexical_baseline": {
+        "content_precision": 0.9209192294694153,
+        "content_recall": 0.9948886454910552,
+        "content_f1": 0.9564759564759565,
+        "accuracy": 0.9457211643685708,
+        "content_lost_to_delimiter": 14,
+        "n": 4569
+      },
+      "lexical_punct": "\t\n\r /<>"
+    },
+    "csv": {
+      "n_documents": 10,
+      "delimiter_token_fraction": 0.12852664291858673,
+      "three_way": {
+        "delimiter": {
+          "precision": 0.9501661129568106,
+          "recall": 0.9965156794425087,
+          "f1": 0.9727891156462586,
+          "support": 287
+        },
+        "key": {
+          "precision": 0.6682464454976303,
+          "recall": 0.9724137931034482,
+          "f1": 0.7921348314606741,
+          "support": 145
+        },
+        "value": {
+          "precision": 0.9970947123765252,
+          "recall": 0.9528039977790117,
+          "f1": 0.9744463373083475,
+          "support": 1801
+        },
+        "macro_f1": 0.9131234281384267,
+        "accuracy": 0.9596954584121704
+      },
+      "confusion": [
+        [
+          286,
+          0,
+          1
+        ],
+        [
+          0,
+          141,
+          4
+        ],
+        [
+          15,
+          70,
+          1716
+        ]
+      ],
+      "binary_delimiter_vs_content": {
+        "content_precision": 0.9994824016563147,
+        "content_recall": 0.9922918807810894,
+        "content_f1": 0.9958741619391439,
+        "accuracy": 0.9928347514554411,
+        "content_lost_to_delimiter": 15,
+        "n": 2233
+      },
+      "lexical_baseline": {
+        "content_precision": 1.0,
+        "content_recall": 0.9953751284686536,
+        "content_f1": 0.9976822044810714,
+        "accuracy": 0.9959695476936856,
+        "content_lost_to_delimiter": 9,
+        "n": 2233
+      },
+      "lexical_punct": "\t\n\r \","
+    },
+    "html_table": {
+      "n_documents": 10,
+      "delimiter_token_fraction": 0.539669394493103,
+      "three_way": {
+        "delimiter": {
+          "precision": 0.9989801121876594,
+          "recall": 1.0,
+          "f1": 0.9994897959183674,
+          "support": 1959
+        },
+        "key": {
+          "precision": 0.9862068965517241,
+          "recall": 0.934640522875817,
+          "f1": 0.959731543624161,
+          "support": 153
+        },
+        "value": {
+          "precision": 0.9934383202099738,
+          "recall": 0.997364953886693,
+          "f1": 0.9953977646285339,
+          "support": 1518
+        },
+        "macro_f1": 0.9848730347236874,
+        "accuracy": 0.9961432218551636
+      },
+      "confusion": [
+        [
+          1959,
+          0,
+          0
+        ],
+        [
+          0,
+          143,
+          10
+        ],
+        [
+          2,
+          2,
+          1514
+        ]
+      ],
+      "binary_delimiter_vs_content": {
+        "content_precision": 1.0,
+        "content_recall": 0.9988031119090365,
+        "content_f1": 0.9994011976047905,
+        "accuracy": 0.9994490358126722,
+        "content_lost_to_delimiter": 2,
+        "n": 3630
+      },
+      "lexical_baseline": {
+        "content_precision": 0.6724837662337663,
+        "content_recall": 0.9916217833632556,
+        "content_f1": 0.8014510278113665,
+        "accuracy": 0.7738292011019283,
+        "content_lost_to_delimiter": 14,
+        "n": 3630
+      },
+      "lexical_punct": "\t\n\r /<>"
+    }
+  },
+  "value_margin_sweep_pooled": [
+    {
+      "margin": 0.0,
+      "value_precision": 0.9791265253692999,
+      "value_recall": 0.9409041814534794,
+      "value_f1": 0.9596349043984578,
+      "macro_f1": 0.9546713496337901,
+      "value_to_delimiter": 30
+    },
+    {
+      "margin": 0.5,
+      "value_precision": 0.961455773955774,
+      "value_recall": 0.9660546212004321,
+      "value_f1": 0.9637497113830524,
+      "macro_f1": 0.9573151457962781,
+      "value_to_delimiter": 20
+    },
+    {
+      "margin": 1.0,
+      "value_precision": 0.9389110225763613,
+      "value_recall": 0.9817929331893226,
+      "value_f1": 0.9598732840549101,
+      "macro_f1": 0.9501281291456195,
+      "value_to_delimiter": 16
+    },
+    {
+      "margin": 1.5,
+      "value_precision": 0.9072398190045249,
+      "value_recall": 0.9899706835364913,
+      "value_f1": 0.9468014461742787,
+      "macro_f1": 0.9304533339648708,
+      "value_to_delimiter": 13
+    },
+    {
+      "margin": 2.0,
+      "value_precision": 0.8772430668841762,
+      "value_recall": 0.9956796790618732,
+      "value_f1": 0.9327166293271663,
+      "macro_f1": 0.9082724628770262,
+      "value_to_delimiter": 10
+    },
+    {
+      "margin": 3.0,
+      "value_precision": 0.8357862122385747,
+      "value_recall": 0.9989199197654683,
+      "value_f1": 0.9101005131088775,
+      "macro_f1": 0.8727061118921179,
+      "value_to_delimiter": 4
+    },
+    {
+      "margin": 4.0,
+      "value_precision": 0.7886277852185559,
+      "value_recall": 0.9993828112945533,
+      "value_f1": 0.8815843201306656,
+      "macro_f1": 0.8377079136274704,
+      "value_to_delimiter": 2
+    }
+  ]
+}

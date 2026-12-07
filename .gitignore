@@ -49,3 +49,10 @@ scripts/make_week3_report.js
 scripts/make_week4_report.js
 scripts/make_cheatsheet.js
 scripts/make_final_report.js
+
+# ---- recovered raw experiment outputs (see artifacts/MANIFEST.json) ----
+# 91 MB of run logs. The MANIFEST (with sha256 per file) is the committed
+# provenance record; the bulk data lives on Drive and locally.
+artifacts/*.jsonl
+artifacts/kept_*.json
+artifacts/summary.json
