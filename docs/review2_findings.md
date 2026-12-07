@@ -2113,3 +2113,45 @@ design requires.
 eager costs 713 MB, or 8.1%, at a short context. The paper asserts that eager
 "raises peak memory substantially" without a number; this is the number, and
 at this context length "substantially" is an overstatement we should not keep.
+
+### FINDING 18, memory corrections
+
+Three further claims in the memory block above were wrong, and the first is a
+repeat of Correction 2, which means the lesson had not actually been applied.
+
+**Correction 5 — the prefill peak is copied, like the prefill time.**
+`prefill_peak_memory_mb` is byte-identical across every arm for every prompt
+in all three runs checked (spread 0.0 MB). Saying it "is identical across
+every arm in both runs" as though that were a finding repeats exactly the
+error corrected for `prefill_seconds`. The claim is structural: eviction
+happens after the prompt is processed, so it cannot lower the prefill mark.
+
+**Correction 6 — the peak saving is not the cache saving.** The KV cache at
+4,096 tokens is 237 MB in total (`full_kv_bytes`), and at a 5% budget the
+retained entries are 12 MB, so the cache shrinks by 225 MB. The measured
+decode peak falls by 488 MB, which is more than twice as much, and the cache
+cannot save more than it contains. The ratio is 2.164, 2.164, 2.164, 2.043
+across the four budgets at 4,096 and 2.156, 2.147, 2.159, 2.159 at 16,384:
+near-constant, so it is systematic rather than noise. The earlier text
+reported 435 MB and 1,721 MB as memory "saved by compression", which
+attributed to the cache an effect the cache cannot produce.
+
+The table now reports the cache saving, which is exact by construction, and
+the peak difference as a separate measured column. The regularity of the
+ratio is consistent with decode-time working buffers that scale with cache
+length being freed alongside the cache, which would roughly double the
+apparent effect, but the allocator was not instrumented and the paper does
+not claim it.
+
+**Correction 7 — the eager memory premium is confounded on Qwen.** The Phi-3
+pair is clean: the same 50 prompts, the same T4, `score_mode=none` in both
+runs, so its +713 MB is the backend alone. The Qwen pair compared 200 eager
+prompts against 50 SDPA ones, and the eager run also scored from the full
+attention matrix while the SDPA run scored from a window. Restricted to the
+50 shared prompts the figure is +4,202.8 MB rather than +4,213, and it prices
+eager attention together with full-matrix scoring. The claim that the cost
+"grows with context, as a quadratic object should" was drawn from two points
+differing in model, score mode and context, and has been withdrawn.
+`scripts/report_cost.py` now prints a CONFOUNDED marker whenever a backend
+pair differs in score mode, so this cannot be stated cleanly again by
+accident.

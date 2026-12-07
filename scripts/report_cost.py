@@ -63,11 +63,20 @@ EXPECTED = {
         "Qwen2.5-7B/L4/4096/SDPA": (1.270, 6.9, 22.9, 42.2),
         "Qwen2.5-7B/L4/16384/SDPA": (5.751, 13.1, 32.1, 51.9),
     },
-    "memory_saved_mb": {
-        "Qwen2.5-7B/L4/4096/SDPA": 435.0,
-        "Qwen2.5-7B/L4/16384/SDPA": 1721.0,
+    # tab_memory reports the CACHE saving (exact, from kv_bytes) and the
+    # measured decode-peak difference separately, because the second is about
+    # 2.15x the first and so is not the cache.
+    "cache_saved_mb": {
+        "Qwen2.5-7B/L4/4096/SDPA@0.05": 225.4,
+        "Qwen2.5-7B/L4/16384/SDPA@0.05": 894.5,
     },
-    "eager_premium_mb": {"Phi-3, T4, 1800": 713.4, "Qwen-7B, L4, 4096": 4213.0},
+    "peak_diff_mb": {
+        "Qwen2.5-7B/L4/4096/SDPA@0.05": 487.6,
+        "Qwen2.5-7B/L4/16384/SDPA@0.05": 1928.9,
+    },
+    # Restricted to the prompts each pair shares. The Phi-3 pair isolates the
+    # backend; the Qwen pair also differs in score mode and is labelled so.
+    "eager_premium_mb": {"Phi-3, T4, 1800": 713.3, "Qwen-7B, L4, 4096": 4202.8},
 }
 
 
@@ -198,35 +207,57 @@ def report(check: bool) -> int:
               f"tps ratio={ratio:.3f} ({(ratio - 1) * 100:+.1f}%)  sec/token ratio={spt:.3f}")
 
     print("=" * 72)
-    print("tab_memory -- peak GPU memory, MB")
+    print("tab_memory -- cache saving is exact; peak difference is measured")
     for model, gpu, ctx, backend, path in CONFIGS:
         rows = [r for r in load(path) if r["quant"] == "fp"]
         if not rows or rows[0].get("prefill_peak_memory_mb") is None:
             continue
         label = f"{model}/{gpu}/{ctx}/{backend}"
-        pre = med([r["prefill_peak_memory_mb"] for r in rows])
-        full_peak = arm_median(rows, "full", "peak_memory_mb")
-        quota_peak = arm_median(rows, QUOTA, "peak_memory_mb")
-        snap_peak = arm_median(rows, "snapkv", "peak_memory_mb")
-        saved = full_peak - quota_peak
-        print(f"  {label:30s} prefill_peak={pre:9.1f} full={full_peak:9.1f} "
-              f"compressed={quota_peak:9.1f} saved={saved:7.1f} "
-              f"({100 * saved / full_peak:.1f}%)")
-        if snap_peak == snap_peak and abs(snap_peak - quota_peak) > 0.5:
-            failures.append(f"memory/{label}: matched-cache arms disagree on peak "
-                            f"({snap_peak:.1f} vs {quota_peak:.1f})")
-        expect("memory_saved_mb", label, saved, 1.0)
+        full = {r["sample_id"]: r for r in rows if r["arm"] == "full"}
+        if not full:
+            continue
+        fkv = med([r["full_kv_bytes"] for r in rows]) / 1e6
+        for budget in sorted({r["budget"] for r in rows if r["arm"] == QUOTA}):
+            sub = [r for r in rows if r["arm"] == QUOTA and r["budget"] == budget
+                   and r["sample_id"] in full]
+            if not sub:
+                continue
+            kv = med([r["kv_bytes"] for r in sub]) / 1e6
+            saved = fkv - kv
+            diff = (med([full[r["sample_id"]]["peak_memory_mb"] for r in sub])
+                    - med([r["peak_memory_mb"] for r in sub]))
+            print(f"  {label:30s} B={budget:<7} cache saved={saved:7.1f}MB "
+                  f"peak diff={diff:7.1f}MB  ratio={diff / saved:5.3f}")
+            expect("cache_saved_mb", f"{label}@{budget}", saved, 1.0)
+            expect("peak_diff_mb", f"{label}@{budget}", diff, 2.0)
+        # Every matched-cache arm must show the same decode peak.
+        peaks = {a: arm_median(rows, a, "peak_memory_mb")
+                 for a in ("snapkv", "rc_snapkv:suppress_key", QUOTA)}
+        vals = [v for v in peaks.values() if v == v]
+        if len(vals) > 1 and max(vals) - min(vals) > 0.5:
+            failures.append(f"memory/{label}: matched-cache arms disagree on "
+                            f"decode peak: {peaks}")
 
-    print("  -- cost of eager attention, same prompts and GPU")
+    print("  -- prefill peak by backend, restricted to the prompts each pair shares")
     for label, eager_path, sdpa_path in BACKEND_PAIRS:
-        eager = [r for r in load(eager_path) if r["quant"] == "fp"]
-        sdpa = [r for r in load(sdpa_path) if r["quant"] == "fp"]
+        eager = [r for r in load(eager_path)
+                 if r["quant"] == "fp" and r["arm"] == "full"]
+        sdpa = [r for r in load(sdpa_path)
+                if r["quant"] == "fp" and r["arm"] == "full"]
         if not eager or not sdpa:
             continue
-        a = med([r["prefill_peak_memory_mb"] for r in eager])
-        b = med([r["prefill_peak_memory_mb"] for r in sdpa])
-        print(f"     {label:22s} eager={a:9.1f} sdpa={b:9.1f} premium={a - b:+8.1f}MB "
-              f"({100 * (a - b) / b:+.1f}%)")
+        shared = {r["sample_id"] for r in eager} & {r["sample_id"] for r in sdpa}
+        if not shared:
+            continue
+        a = med([r["prefill_peak_memory_mb"] for r in eager
+                 if r["sample_id"] in shared])
+        b = med([r["prefill_peak_memory_mb"] for r in sdpa
+                 if r["sample_id"] in shared])
+        se = (eager[0].get("run") or {}).get("score_mode")
+        ss = (sdpa[0].get("run") or {}).get("score_mode")
+        note = "" if se == ss else f"   CONFOUNDED: score_mode {se} vs {ss}"
+        print(f"     {label:22s} n={len(shared):3d} eager={a:9.1f} sdpa={b:9.1f} "
+              f"premium={a - b:+8.1f}MB ({100 * (a - b) / b:+.1f}%){note}")
         expect("eager_premium_mb", label, a - b, 2.0)
 
     print("=" * 72)

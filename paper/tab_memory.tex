@@ -1,29 +1,40 @@
-% Hand-written, not generated. Medians of prefill_peak_memory_mb and
-% peak_memory_mb over the fp cells of each file. The decode peak is identical
-% across SnapKV, the multiplier arm and the quota arm in every run, as the
-% matched-cache design requires, so one compressed column serves all three.
-% The eager/SDPA rows compare the SAME prompts at the SAME context on the
-% SAME GPU: artifacts/phi3_eager_none.jsonl vs phi3_sdpa_none.jsonl, and
-% artifacts/r2_qwen7b_main.jsonl vs anchor_sdpa_4k.jsonl.
+% Hand-written, not generated. scripts/report_cost.py reproduces every value.
+%
+% Upper block. "Cache" columns are kv_bytes and full_kv_bytes, which are
+% computed from the retained entries and are exact by construction. The
+% "decode peak" column is the measured difference in peak_memory_mb between
+% the full arm and the quota arm on the same prompts. The second is about
+% 2.15x the first at every budget and both contexts, so the peak difference
+% is NOT the cache saving and is not reported as such; the body says so.
+%
+% Lower block. Prefill peak under each backend, restricted to the prompts the
+% two runs share. The Phi-3 pair is clean: same 50 prompts, same T4, both
+% with score_mode=none, so it isolates the backend. The Qwen pair does not
+% isolate it: the eager run also used full-matrix scoring while the SDPA run
+% used window scoring, so its figure is eager plus full-matrix scoring.
 \begin{table}[t]
 \centering
-\caption{Peak GPU memory, in MB.}
+\caption{Memory, in MB.}
 \label{tab:memory}
 \small
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}llrrrr@{}}
 \toprule
-\textbf{Configuration} & \textbf{Prefill} & \multicolumn{2}{c}{\textbf{Decode peak}} & \textbf{Saved} \\
-\cmidrule(lr){3-4}
- & \textbf{peak} & full & compressed & \\
+ & & \multicolumn{3}{c}{\textbf{KV cache}} & \textbf{Decode} \\
+\cmidrule(lr){3-5}
+\textbf{Context} & $\beta$ & full & kept & saved & \textbf{peak diff.} \\
 \midrule
-Qwen-7B, L4, $4{,}096$, SDPA  & $15{,}376$ & $15{,}318$ & $14{,}883$ & $435$ \\
-Qwen-7B, L4, $16{,}384$, SDPA & $17{,}721$ & $17{,}512$ & $15{,}790$ & $1{,}721$ \\
+$4{,}096$  & $0.05$ & $237$ & $12$  & $225$ & $488$ \\
+$4{,}096$  & $0.30$ & $237$ & $71$  & $166$ & $339$ \\
+$16{,}384$ & $0.05$ & $942$ & $47$  & $894$ & $1{,}929$ \\
+$16{,}384$ & $0.30$ & $942$ & $282$ & $659$ & $1{,}423$ \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Cost of eager attention, same prompts and GPU}} \\
-Phi-3, T4, $1{,}800$: eager   & $9{,}567$  & & & \\
-\quad against SDPA            & $8{,}853$  & & & $-713$ \\
-Qwen-7B, L4, $4{,}096$: eager & $19{,}589$ & & & \\
-\quad against SDPA            & $15{,}376$ & & & $-4{,}213$ \\
+\multicolumn{6}{@{}l}{\emph{Prefill peak by backend, on the prompts each pair shares}} \\
+\multicolumn{4}{@{}l}{Phi-3, T4, $1{,}800$, neither run scoring} & & \\
+\quad eager & & & & $9{,}567$ & \\
+\quad SDPA  & & & & $8{,}853$ & $+713$ \\
+\multicolumn{4}{@{}l}{Qwen-7B, L4, $4{,}096$ (confounded, see text)} & & \\
+\quad eager, full-matrix scoring & & & & $19{,}579$ & \\
+\quad SDPA, window scoring       & & & & $15{,}376$ & $+4{,}203$ \\
 \bottomrule
 \end{tabular}
 \end{table}

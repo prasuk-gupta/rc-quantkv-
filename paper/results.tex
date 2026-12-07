@@ -731,8 +731,8 @@ percent slower. On the same model and context on an L4 it is $15$ to $19$
 percent faster, and at $16{,}384$ tokens on that same L4 it is $62$ to $97$
 percent faster, with the largest gain at the smallest budget.
 
-The explanation is that compression only pays when the cache is what limits
-decoding. At short context on a T4, and at moderate context on an A100 with
+This is consistent with compression paying only when the cache is what
+limits decoding. At short context on a T4, and at moderate context on an A100 with
 ample bandwidth, it is not, and the eviction machinery is then pure overhead.
 As context grows and as the accelerator becomes more bandwidth-limited, the
 cache starts to bind and the saving appears. Two checks were needed before we
@@ -756,26 +756,43 @@ claim is that the throughput benefit is a property of the deployment regime,
 is absent in the regime our own headline experiments ran in, and becomes large
 only at long context on a bandwidth-limited accelerator.
 
-Table~\ref{tab:memory} reports peak memory, and its first two rows carry the
-quantitative form of a limitation this paper has until now stated only in
-words. Compression lowers the decode-time peak by $435$\,MB at $4{,}096$
-tokens and by $1{,}721$\,MB at $16{,}384$, the latter being $9.8$ percent of
-the uncompressed peak. But the prefill peak in the same runs is unchanged,
-because the prompt must be processed in full before anything can be evicted,
-and that prefill mark is the one that decides whether a model fits on a given
-card at all. The decode peak is also identical across SnapKV, the multiplier
-arm and the quota arm, which is the matched-cache design asserting itself in
-the memory counter.
+Table~\ref{tab:memory} reports memory, and it separates two quantities that
+are tempting to conflate. The cache columns are exact by construction: at a
+$5\%$ budget the retained entries occupy $12$\,MB against the full cache's
+$237$\,MB at $4{,}096$ tokens, and $47$\,MB against $942$\,MB at $16{,}384$,
+so the cache itself shrinks by $225$ and $894$\,MB. The measured decode-time
+peak falls by more than that, by $488$ and $1{,}929$\,MB. The ratio between
+the two is $2.15$ at every budget and both context lengths, which is too
+regular to be noise and too large to be the cache alone. We therefore report
+the cache saving as the method's memory effect and the peak difference as a
+measurement we can state but not fully attribute. It is consistent with
+decode-time working buffers that scale with cache length being saved
+alongside the cache, which would roughly double the apparent effect, but we
+did not instrument the allocator and do not claim it.
 
-The table's lower rows price the eager-attention requirement that
-Section~\ref{sec:conclusion:limits} names as this study's main cost. On the
-same fifty Phi-3 prompts at $1{,}800$ tokens, eager prefill peaks $713$\,MB
-above SDPA, which is $8$ percent. On Qwen at $4{,}096$ tokens on the same L4
-the gap is $4{,}213$\,MB, which is $27$ percent. The cost of materialising the
-attention matrix grows with context, as a quadratic object should, so a single
-adjective does not describe it: it is a modest overhead at the short prompts
-of our headline experiments and a serious one at the lengths the method is
-meant for.
+Two further things about that table are structural rather than measured. The
+prefill peak is recorded once per prompt and copied onto each arm's row, so
+it cannot show an arm effect; the reason it is unchanged is that the prompt
+must be processed in full before anything can be evicted, which is an
+argument and not an observation. The decode peak is identical across SnapKV,
+the multiplier arm and the quota arm, which is the matched-cache design
+asserting itself in the memory counter, and that one is a measurement. The
+substantive point survives either way: this method saves memory during
+decoding and does not lower the prefill high-water mark, and the prefill mark
+is what decides whether a model fits on a given card at all.
+
+The table's lower block prices the eager-attention requirement that
+Section~\ref{sec:conclusion:limits} names as this study's main cost, and only
+its first pair prices it cleanly. On the same fifty Phi-3 prompts at
+$1{,}800$ tokens, with neither run computing scores, eager prefill peaks
+$713$\,MB above SDPA, which is $8$ percent and is attributable to the
+backend alone. The Qwen pair is larger, $4{,}203$\,MB or $27$ percent on the
+fifty prompts the two runs share, but it is not a clean backend comparison:
+the eager run also scored from the full attention matrix while the SDPA run
+scored from a window, so that figure prices eager attention together with
+full-matrix scoring. We report it because it bounds what the requirement can
+cost in practice, and we decline to read a trend in context length from two
+points that differ in model and score mode as well.
 
 Two components of the review's cost request remain unmeasured. We report no
 end-to-end serving throughput under concurrent requests, because every

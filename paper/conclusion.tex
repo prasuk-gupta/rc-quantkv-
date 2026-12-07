@@ -78,10 +78,12 @@ The scoring requirement carries a cost this study measures in memory saved
 but not in memory spent. In the main experiments every policy, ours and the
 baselines alike, needs the attention matrix as an explicit tensor, which a
 fused FlashAttention-style kernel never materialises; attention must
-therefore run in eager mode, which raises peak prefill memory by $713$\,MB on
-the $1{,}800$-token prompts of our headline experiments and by
-$4{,}213$\,MB, or $27\%$, on Qwen at $4{,}096$ tokens; the cost grows with
-context, as a quadratic object should. That
+therefore run in eager mode, which raises peak prefill memory by $713$\,MB,
+or $8\%$, on the $1{,}800$-token prompts of our headline experiments. The
+only larger figure we can offer, $4{,}203$\,MB on Qwen at $4{,}096$ tokens,
+prices eager attention together with full-matrix scoring rather than the
+backend alone, so we state it as a bound rather than as the cost of eager
+attention. That
 requirement is weaker than we first stated, and
 Section~\ref{sec:results:longctx} is where it gives way: a policy that
 scores only from an end-of-prompt window needs just the last few query rows
