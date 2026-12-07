@@ -1822,11 +1822,20 @@ multiplier cell comes close.
    * UNDERPOWERED. The discordant counts are 2/0 and 4/1. Counts that small
      cannot distinguish "no effect" from "a small effect"; absence of
      significance at n=50 is not evidence of absence.
-   The honest statement is that the multiplier-over-SnapKV effect, if present,
-   is too small to detect at n=50. Whether it exists is answerable from data we
-   already hold: `r2_qwen7b_main.jsonl` and the seed 777/999 files carry
-   `rc_snapkv:suppress_key` at n=200/seed, n=600 pooled. That test is PENDING
-   and the paper must not demote the multiplier arm until it is run.
+   RESOLVED, same day, from evidence already in the repository. The powered
+   test was already run and is already in the paper: `paper/tab_seeds.tex`
+   reports Qwen at n=600 per cell, where MULTIPLIERS BEAT SNAPKV AT EVERY
+   BUDGET AND BOTH PRECISIONS -- fp16 0.087/0.273/0.480/0.575 against SnapKV's
+   0.043/0.190/0.410/0.503, INT4 similarly, all cells clearing Bonferroni
+   0.0021. `results.tex` already draws the correct lesson from it: "we read
+   this as a power difference as much as a model difference: n=600 resolves an
+   effect that n=50 could not."
+   So the multiplier effect EXISTS and my n=50 nulls are simply underpowered,
+   exactly as that sentence predicts. The demotion I proposed would have
+   contradicted the project's own powered result. The paper's existing wording
+   stands unchanged; this run adds one n=50 data point consistent with it and
+   nothing more. Lesson recorded: before concluding anything from a null,
+   check whether a powered version of the same test is already banked.
 3. NOTHING NEW ABOUT EAGER. An earlier version of this note claimed the
    full-cache 0.960 here "corroborates FINDING 15 independently" as "a second
    observation at a different budget grid". That was empty. The `full` arm
@@ -1845,3 +1854,53 @@ multiplier cell comes close.
   a null is likely, but it is untested and must not be reported as tested. The
   rows are banked in `int4_sdpa_4k.jsonl` and the test is free to run.
 * Single seed (1234), as everywhere else in this project.
+
+
+---
+
+## FINDING 17 -- OPEN. The eager deficit reaches `tab_seeds`, the paper's main Qwen table.
+
+Date 2026-12-08. Raised while integrating FINDING 15 into the paper, not by a
+new experiment. Recorded as OPEN because one check decides how severe it is.
+
+### The collision
+
+| source | backend | n | full-cache em |
+|---|---|---|---|
+| `tab_seeds.tex` (paper's main Qwen table) | eager | 600 (3 seeds) | **0.655** |
+| `r2_qwen7b_main.jsonl` seed-1234 subset | eager | 50 | **0.680** |
+| `anchor_sdpa_4k.jsonl` / `int4_sdpa_4k.jsonl` | sdpa | 50 | **0.960** |
+
+The `full` arm evicts nothing, so all three measure the same quantity: how
+often the model answers with its cache intact. The ~0.28 gap is FINDING 15,
+and it therefore applies to EVERY absolute number in `tab_seeds` -- the
+paper's cross-model replication table, 15,600 evaluations.
+
+### What is and is not in question
+
+NOT IN QUESTION: the CONTRASTS in `tab_seeds`. Both arms of every comparison
+share one backend and one file, and the job-2 parity gate showed eager and SDPA
+select identical kept sets (Jaccard 1.0000, 120/120). The quota-over-SnapKV
+separation stands.
+
+IN QUESTION: (a) every absolute em level in `tab_seeds`, which is depressed by
+a backend artefact and must carry a label; (b) whether the EFFECT SIZE is also
+distorted. (b) is the one that matters for the paper's claims, and it is not
+settled by internal validity -- a shared backend makes a comparison fair, it
+does not make the measured gap backend-independent. If eager depresses the
+full cache by 0.28 it may compress or expand the spread between compressed
+arms too.
+
+### The deciding check (free, data already banked)
+
+Match `sample_id` between the banked eager rows (seed 1234, 4096, fp,
+B=0.05/0.10) and `int4_sdpa_4k.jsonl`'s fp rows, then compare the per-prompt
+gain quota-minus-SnapKV under each backend with a sign-flip permutation test.
+Both files hold the same 50 prompts at the same seed, so the pairing is exact.
+
+* If the gain is the same magnitude: `tab_seeds` keeps its effect sizes and
+  needs only a backend label on its absolute levels.
+* If the gain differs: effect sizes are backend-dependent, which is a finding
+  in its own right and a caveat on the paper's central quantitative claims.
+
+Until this runs the paper must say "internally valid", never "backend-invariant".
