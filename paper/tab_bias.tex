@@ -3,24 +3,9 @@
 % exposure-normalised attention bias by role
 \begin{table*}[t]
 \centering
-\caption{Measured exposure-normalised attention paid to delimiter and key
-tokens relative to value tokens, on Phi-3-mini, ordered by density. A ratio
-above $1$ means the role attracts disproportionate attention and would
-therefore be over-retained by any score-ranking policy. The bias is weak,
-and it \emph{falls} as delimiter density rises: the opposite of what the
-premise predicts. The Qwen2.5-0.5B pilot gives
-$1.43\times$ normalised, against
-$1.86\times$ unnormalised and
-$5.02\times$ if the attention sinks
-are not excluded. Over the 6 formats measured in both this
-table and Table~\ref{tab:density}, the bias ratio and the retention gain are
-\emph{negatively} rank-correlated ($\rho = -0.66$): the
-bias is weakest exactly where the method helps most. The
-$\lVert v\rVert_1$ column is the mean value-vector norm of delimiter
-tokens relative to value tokens. Densities here are token-level and measured
-on this run's prompts, so they differ slightly from
-Table~\ref{tab:formats}, which is measured over the full eight-format
-sample.}
+\caption{Exposure-normalised attention paid to delimiter and key
+tokens relative to value tokens on Phi-3-mini, ordered by delimiter
+density.}
 \label{tab:bias}
 \small
 \begin{tabular}{@{}lccccc@{}}

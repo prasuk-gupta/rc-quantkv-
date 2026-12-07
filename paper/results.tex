@@ -51,6 +51,20 @@ antecedent work reaches the same conclusion on this specific point, finding
 its own high-budget advantage borderline at $B = 0.50$ and not
 distinguishable from zero at $B = 0.30$.
 
+Fig.~\ref{fig:acc} draws the same comparison across the budget range. Its
+three panels are the three storage precisions, fp16, INT4 and INT2, all on
+the same $50$ \texttt{json} and \texttt{xml} prompts with oracle role
+labels, and each panel plots accuracy against the fraction of the prompt
+kept, with $95\%$ confidence intervals and a dashed line for the full cache
+at that precision. The panels carry five curves rather than all eight arms:
+the two strongest role-blind baselines, the two role mechanisms and the full
+cache. H2O, the exposure-normalised variants and the
+$\alpha_{\mathrm{KEY}}{=}0.02$ arm are ablations and appear instead in
+Tables~\ref{tab:main} and~\ref{tab:paired}. The shape to read off the figure
+is that the quota curve separates from the rest as soon as the budget is
+tight enough to force a choice, and that the separation survives in both
+quantized panels while the overall level falls.
+
 Finally, granting \textsc{key} tokens a $2\%$ share rather than none
 changes little: $0.780$ against $0.760$ at a $30\%$ budget, a paired
 difference of $-0.020 \pm 0.039$. Complete suppression of the key role is
@@ -59,13 +73,7 @@ slots.
 
 \begin{figure*}[tbp]
 \centering
-\caption{Answer accuracy against budget, one panel per storage precision,
-on the same $50$ \texttt{json}+\texttt{xml} prompts with oracle role labels.
-The dashed line is the full cache at that precision; bars are $95\%$
-confidence intervals. The panels show the two strongest role-blind
-baselines against the two role mechanisms; H2O, the exposure-normalised
-arm and the $\alpha_{\mathrm{KEY}}{=}0.02$ variant are omitted here and
-reported in Tables~\ref{tab:main} and~\ref{tab:paired}.}
+\caption{Answer accuracy against budget, one panel per storage precision.}
 \label{fig:acc}
 \includegraphics[width=\textwidth]{accuracy_vs_budget.png}
 \end{figure*}
@@ -120,9 +128,7 @@ Algorithm~\ref{alg:quota} is what earns the rest.
 
 \begin{figure*}[tbp]
 \centering
-\caption{Retention by role at a 30\% budget. SnapKV keeps $33.5\%$ of
-delimiters against $23.8\%$ of values; quotas invert this to $18.8\%$ and
-$60.0\%$, retaining no key tokens.}
+\caption{Retention by role at a $30\%$ budget.}
 \label{fig:roles}
 \includegraphics[width=\textwidth]{role_retention.png}
 \end{figure*}
@@ -247,20 +253,25 @@ information loss is genuine rather than a boundary artefact.
 
 \begin{figure*}[tbp]
 \centering
-\caption{Answer quality against the cache memory actually used, including
-quantization scales, zero points and the residual window. Marker shape is
-the method and colour is the storage precision; the memory axis is
-logarithmic. Points in grey are dominated, meaning some other configuration
-is both smaller and better, and the dark line joins the Pareto frontier.
-Of the $37$ configurations plotted, seven are on the frontier: six are
-RC-Quota-Oracle under INT4 or INT2, and the seventh is the uncompressed
-cache at INT4. No \texttt{fp16} configuration and no role-blind baseline
-reaches it at any budget. Labels give budget and precision.}
+\caption{Answer quality against the cache memory actually used.}
 \label{fig:pareto}
 \includegraphics[width=\textwidth]{quality_vs_memory.png}
 \end{figure*}
 
-Fig.~\ref{fig:pareto} also settles a design idea of our own in the
+Fig.~\ref{fig:pareto} puts accuracy against the memory a configuration
+actually occupies, counting the quantization scales, the zero points and the
+residual window rather than the retained entries alone, on a logarithmic
+memory axis. Marker shape gives the method, colour gives the storage
+precision, and each point is labelled with its budget and precision. Points
+drawn in grey are dominated, meaning some other configuration is both
+smaller and more accurate, and the dark line joins the ones that are not.
+Of the $37$ configurations plotted, seven lie on that frontier, and six of
+the seven are the quota arm under INT4 or INT2; the seventh is the
+uncompressed cache at INT4. No fp16 configuration and no role-blind
+baseline reaches the frontier at any budget, which is the compact statement
+of the paper's quantization result.
+
+The same figure also settles a design idea of our own in the
 negative. The role-exact mixed-precision variant keeps key and value
 entries at full precision and quantizes only delimiters, which ought to buy
 back accuracy lost to INT2. It does: at a $20\%$ budget INT2 accuracy rises
@@ -428,6 +439,18 @@ antecedent work's $16{,}384$ as the one limitation we expected to change a
 headline reading. This section closes it. The result is narrower than our
 prior but it is a result rather than an open item.
 
+Table~\ref{tab:longctx} is built so that context length is the only thing
+that changes between its two halves. Each row holds the number of
+\emph{retained} tokens fixed rather than the budget fraction, which is why
+the $16{,}384$-token budgets are $0.0126$, $0.0252$, $0.0504$ and $0.0756$
+rather than round numbers: a $5\%$ budget means four times as much cache at
+$16{,}384$ tokens as at $4{,}096$, and comparing those two would confound
+context length with cache size. Every cell is exact-match accuracy over
+$n=50$ prompts on a single seed. The last column is the exact two-sided sign
+test for quotas against SnapKV at $16{,}384$ tokens; against the twelve-test
+family described below, the Bonferroni threshold is $0.0042$, which the two
+larger caches clear and the two smaller ones do not.
+
 Figure~\ref{fig:longctx} shows the comparison. Its two panels hold the same
 three policies against the number of tokens actually retained, on a
 logarithmic axis, at $4{,}096$ tokens on the left and $16{,}384$ on the right,
@@ -554,6 +577,15 @@ something we had not looked for and have not seen reported. We record it
 because it bears on every absolute accuracy figure we give for Qwen, and
 because it applies to any study in this family that compares a compressed
 cache against an uncompressed baseline measured under eager attention.
+
+Table~\ref{tab:backend} has two blocks and they answer two different
+questions. The upper block reports the \textsc{full} arm, which evicts
+nothing, so every one of its rows measures the same quantity on the same
+documents and should be invariant to how attention is computed; on Qwen it
+is not. The lower block reports the per-prompt quota-minus-SnapKV gain under
+each backend, on the fifty prompts the two backends share, and asks the
+separate question of whether the backend distorts the comparison the paper
+actually makes rather than merely its absolute level.
 
 Figure~\ref{fig:backend} puts the four measurements side by side with Wilson
 $95\%$ intervals. Each bar is the fraction of questions answered with the
@@ -763,8 +795,17 @@ be at least as large on the dense formats where the method helps most.
 
 It does not. Table~\ref{tab:bias} reports exposure-normalised
 attention paid to delimiters relative to values on Phi-3-mini, after
-excluding the four sink positions. Two things are wrong with the premise as
-applied to this model.
+excluding the four sink positions, with one row per format ordered by
+delimiter density. A ratio above one means the role attracts more attention
+than its share of the prompt would warrant, and would therefore be
+over-retained by any policy that ranks tokens by score. Its
+$\lVert v\rVert_1$ column is a separate quantity, the mean value-vector norm
+of delimiter tokens relative to value tokens, included because a policy that
+weights by value norm as well as attention would respond to it. The density
+column is token-level and measured on this run's prompts, so it differs
+slightly from Table~\ref{tab:formats}, which is measured over the full
+eight-format sample. Two things are wrong with the premise as applied to
+this model.
 
 First, the bias is weak. The ratios run from $1.46\times$ on
 csv down to $0.80\times$ on html\_table, where delimiters

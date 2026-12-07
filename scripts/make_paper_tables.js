@@ -465,24 +465,9 @@ ${rows}
   const rhoBias = pear(rankOf(bx), rankOf(by));
   write("tab_bias.tex", `\\begin{table*}[t]
 \\centering
-\\caption{Measured exposure-normalised attention paid to delimiter and key
-tokens relative to value tokens, on Phi-3-mini, ordered by density. A ratio
-above $1$ means the role attracts disproportionate attention and would
-therefore be over-retained by any score-ranking policy. The bias is weak,
-and it \\emph{falls} as delimiter density rises --- the opposite of what the
-premise predicts. The Qwen2.5-0.5B pilot gives
-$${q.delim_over_value_normalised.toFixed(2)}\\times$ normalised, against
-$${q.delim_over_value_raw.toFixed(2)}\\times$ unnormalised and
-$${q.delim_over_value_with_sinks.toFixed(2)}\\times$ if the attention sinks
-are not excluded. Over the ${shared.length} formats measured in both this
-table and Table~\\ref{tab:density}, the bias ratio and the retention gain are
-\\emph{negatively} rank-correlated ($\\rho = ${rhoBias.toFixed(2)}$): the
-bias is weakest exactly where the method helps most. The
-$\\lVert v\\rVert_1$ column is the mean value-vector norm of delimiter
-tokens relative to value tokens. Densities here are token-level and measured
-on this run's prompts, so they differ slightly from
-Table~\\ref{tab:formats}, which is measured over the full eight-format
-sample.}
+\\caption{Exposure-normalised attention paid to delimiter and key
+tokens relative to value tokens on Phi-3-mini, ordered by delimiter
+density.}
 \\label{tab:bias}
 \\small
 \\begin{tabular}{@{}lccccc@{}}

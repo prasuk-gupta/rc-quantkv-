@@ -10,11 +10,7 @@
 % HAND-WRITTEN, not emitted by make_paper_tables.js.
 \begin{table}[t]
 \caption{The attention backend changes accuracy on an \emph{uncompressed}
-cache. The \textsc{full} arm evicts nothing, so each row of the upper block
-measures the same quantity on the same documents and should be invariant to
-how attention is computed. It is not, on Qwen. Lower block: the per-prompt
-quota-minus-SnapKV gain under each backend, on the $50$ prompts the two
-backends share.}
+cache.}
 \label{tab:backend}
 \centering
 \small
