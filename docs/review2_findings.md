@@ -1753,8 +1753,14 @@ mixed-backend rows.
 
 Every banked Qwen INT4 row was prefilled under EAGER, and FINDING 15 showed
 eager depresses Qwen accuracy by ~0.28 em on an uncompressed cache. Arm
-CONTRASTS are backend-invariant (both arms in one file share a backend), so the
-INT4 claim was never in danger; the absolute INT4 levels were. This re-measures
+CONTRASTS are INTERNALLY VALID across backends -- both arms in one file share a
+backend, and FINDING 14's job-2 gate showed the kept sets are identical
+(Jaccard 1.0000) -- so the INT4 claim was never in danger; the absolute INT4
+levels were. NOTE the limit of that argument, which an earlier version of this
+note overstated as "backend-invariant": internal validity says the comparison
+is fair within a file, NOT that the gain has the same MAGNITUDE under both
+backends. The latter is a separate empirical question, testable by matching
+`sample_id` between the banked eager rows and this file. PENDING. This re-measures
 the low-budget INT4 cells on the clean backend.
 
 ### Two checks that came free
@@ -1804,13 +1810,30 @@ multiplier cell comes close.
 1. The quota advantage over SnapKV holds under INT4 KV storage on a clean
    backend, at both low budgets, with the same effect size as fp. The INT4
    claim no longer rests on eager rows at these budgets.
-2. Multipliers are NOT separable from SnapKV under INT4 at 4k. FINDING 14 found
-   the same at 16k across four matched caches. Two independent settings now
-   agree, so the paper should present the multiplier arm as an ablation that
-   fails to beat the baseline, not as a contribution.
-3. FINDING 15 is corroborated independently. Full-cache em is 0.960 here
-   against 0.680 in the banked eager file -- a second observation of the eager
-   deficit at a different budget grid, from a separately-provisioned runtime.
+2. Multipliers are NOT DETECTABLE above SnapKV at n=50, here under INT4 at 4k
+   and in FINDING 14 at 16k. CORRECTION, 2026-12-08: an earlier version of this
+   note called these "two independent settings" that "now agree", and concluded
+   the paper should demote the multiplier arm. Both halves were wrong.
+   * NOT INDEPENDENT. FINDING 14 established that the 4k and 16k prompts are
+     LINKED -- 50/50 share the same `gold_answer`, the same needle in a longer
+     haystack, same seed 1234. The fp and INT4 rows here are likewise the same
+     50 prompts. These are one prompt set measured in three conditions, not
+     independent replications.
+   * UNDERPOWERED. The discordant counts are 2/0 and 4/1. Counts that small
+     cannot distinguish "no effect" from "a small effect"; absence of
+     significance at n=50 is not evidence of absence.
+   The honest statement is that the multiplier-over-SnapKV effect, if present,
+   is too small to detect at n=50. Whether it exists is answerable from data we
+   already hold: `r2_qwen7b_main.jsonl` and the seed 777/999 files carry
+   `rc_snapkv:suppress_key` at n=200/seed, n=600 pooled. That test is PENDING
+   and the paper must not demote the multiplier arm until it is run.
+3. NOTHING NEW ABOUT EAGER. An earlier version of this note claimed the
+   full-cache 0.960 here "corroborates FINDING 15 independently" as "a second
+   observation at a different budget grid". That was empty. The `full` arm
+   evicts nothing, so it does not depend on the budget at all, and the
+   determinism check above shows this run REPEATS the anchor measurement rather
+   than adding one -- set against the same banked 0.680. FINDING 15 still rests
+   on its original evidence.
 
 ### Scope limits to state in the paper
 
