@@ -503,10 +503,13 @@ pipeline is not distinguishable from SnapKV on end-to-end accuracy.
 
 Finally, comparisons are restricted to a shared sample set. The
 full-precision cells cover all eight formats ($140$ prompts) while the
-quantized cells cover json and xml only ($50$), and
+quantized cells cover json and xml only ($50$) in that sweep, and
 comparing their raw means would compare format mixes rather than
 precisions. Concretely, the full cache scores $0.671$ averaged over eight
 formats but $0.840$ on the $50$ prompts measured at every precision; the
 latter is the only figure against which a quantized cell may legitimately
 be compared. All paired comparisons in this paper are therefore computed on
-the json+xml set, and every table states its $n$.
+the json+xml set, and every table states its $n$. A separate sweep,
+reported in Section~\ref{sec:results:int4formats}, covers all eight
+formats at both precisions, so the restriction here is one of this sweep
+and not of the quantization evidence as a whole.

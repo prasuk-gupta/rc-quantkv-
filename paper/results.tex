@@ -260,6 +260,45 @@ how much budget structure actually wastes; the distribution of structure
 within the document, which pooling interacts with, is not captured by a
 single scalar.
 
+\subsection{How much does the \textsc{value} quota matter?}
+\label{sec:results:quotasweep}
+
+\input{tab_quotasweep}
+
+The quota vector is the one place where a practitioner has a dial to turn,
+so it is worth asking how sharp the setting has to be.
+Table~\ref{tab:quotasweep} sweeps $q_{\mathrm{VALUE}}$ from $0.50$ to
+$0.90$, with the remainder going to delimiters and the \textsc{key} quota
+held at zero throughout, and reports both answer accuracy and the fraction
+of answer-bearing tokens that survive eviction. It is Phi-3-mini on json and
+xml at full precision, $n = 200$ per cell, one seed.
+
+Two readings come out of it, and the second is not the one we expected. The
+first is that the dial is forgiving in the direction that matters: every
+setting in the swept range beats the SnapKV reference at both budgets, by
+margins running from $0.130$ to $0.445$ at $20\%$ and from $0.230$ to
+$0.530$ at $30\%$. A reader who picks a value anywhere in this range gets
+most of the benefit, which is the practically useful statement.
+
+The second is that accuracy rises monotonically all the way to the top of
+the range and needle retention rises with it, from $0.544$ to $0.775$ at
+$20\%$. The sweep therefore does not locate an interior optimum: the best
+setting it contains is the largest one it contains. The configuration
+reported everywhere else in this paper uses $q_{\mathrm{VALUE}} = 0.75$,
+inherited from the antecedent's content-role split rather than tuned on our
+task, and this table says plainly that it is not the best available setting
+here: $0.90$ is worth a further $0.125$ at $20\%$. We have left the
+headline numbers at $0.75$ rather than retuning them, so every result in
+this paper should be read as conservative with respect to this parameter.
+
+What the table cannot do is tell us where the curve turns over, and there is
+good reason to think it must. At $q_{\mathrm{VALUE}} = 0.90$ the delimiter
+quota is down to $0.10$, and the antecedent reports that driving a
+content-role weight to exactly zero is destructive rather than merely
+suboptimal. The honest summary is that the useful range is wide, that its
+upper end lies at or beyond $0.90$, and that locating the turnover needs a
+sweep that goes further than this one and uses more than one seed.
+
 \subsection{RQ4: Does the gain survive low-bit storage?}
 \label{sec:results:quant}
 
@@ -331,6 +370,40 @@ by the arithmetic of (\ref{eq:compose}) and confirmed by measurement, and
 it illustrates why mixed precision must be allocated by salience, as
 ZipCache does~\cite{he2024zipcache}, rather than by a role whose population
 share has already been reduced.
+
+\subsection{INT4 across every format}
+\label{sec:results:int4formats}
+
+\input{tab_int4formats}
+
+The precision results above are measured on json and xml, the two formats
+carried at every precision in the main sweep. That leaves a reasonable
+objection open: the two formats where the method works best are also the two
+where its robustness to quantization was tested. Table~\ref{tab:int4formats}
+closes it with a separate sweep covering all eight serialisations at both
+fp16 and INT4, $n = 60$ per format per cell, ordered by measured delimiter
+density.
+
+The quantization result is the clean one. Comparing the two quota columns
+within each budget, the largest gap in any of the sixteen format-budget
+cells is $0.050$, the mean shift is $-0.002$, and paired over all $480$
+prompts the direction is not distinguishable from chance at either budget
+($8$ wins against $6$ losses at $20\%$, $p = 0.79$; $7$ against $11$ at
+$30\%$, $p = 0.48$). Four-bit storage is free on this task across every
+format we serialise, not only on the two the headline tables use. That is
+the composition the antecedent names as future work, and it holds.
+
+The density pattern in the same table is weaker and we will not oversell
+it. The correlation between delimiter density and the quota arm's gain over
+SnapKV is $r = 0.71$ at $20\%$ but only $r = 0.47$ at $30\%$, against the
+$r = 0.72$ that Section~\ref{sec:results:density} reports on needle
+retention. The two endpoints behave as the hypothesis predicts, with csv at
+a gain of $0.000$ and json and xml at $0.400$ and $0.317$, but html\_table
+is a standing exception: it carries the highest delimiter density of the
+eight and returns a gain of $0.167$, below formats half as dense. At $n = 60$
+per format these per-format figures are individually imprecise, so we read
+this as consistent with the dose-response rather than as a second
+confirmation of it, and the html\_table exception stands unexplained.
 
 \subsection{RQ5: Cost of the learned probe}
 \label{sec:results:probe}
