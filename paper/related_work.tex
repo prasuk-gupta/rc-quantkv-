@@ -235,10 +235,17 @@ observation this paper sets out to test. It identifies that ``certain
 seemingly meaningless separator tokens (i.e., punctuations) contribute
 disproportionately to attention scores compared to semantically meaningful
 tokens'', which is precisely the per-token bias claim. Two independent prior
-works therefore report the effect, on Llama-family models, and we do not
-reproduce it on Phi-3-mini (Section~\ref{sec:results:bias}). We read this as
-evidence that the bias is real but model-dependent, rather than as evidence
-against either prior report.
+works therefore report the effect, and we do not reproduce it on Phi-3-mini
+(Section~\ref{sec:results:bias}). We are careful about how we read that.
+It would be convenient to call the effect model-dependent, but the
+antecedent work reports its key over-retention replicating on all four
+families it tests, Phi-3 and Qwen among them, and argues from a base-model
+measurement that it precedes instruction tuning. Phi-3-mini is thus a model
+on which it reports the effect and we do not, which makes this a
+disagreement rather than a demonstration of model dependence. Our prompts,
+our context length and our role taxonomy all differ from theirs, and
+Section~\ref{sec:results:bias} says what we can and cannot conclude from
+that.
 
 Mandal~\cite{mandal2026adaptive} is the direct antecedent of this work and
 deserves to be described precisely, since the boundary of our contribution
@@ -384,6 +391,24 @@ validating on InfiniteBench's key-value retrieval task is identified in
 Section~\ref{sec:conclusion:future} as the most direct way to remove this
 limitation.
 
+The most recent work in this area moves the question from which tokens to
+keep to where they are kept. Yuan et al.~\cite{yuan2026hbm} sort tokens
+into four tiers, high-bandwidth memory, host memory, compressed and evicted,
+and show that on chain-of-thought reasoning the accuracy cost depends only on
+how many tokens are permanently discarded and not on how few remain resident,
+so that moving a token to host memory and prefetching it back at full
+precision is free in accuracy terms and costs $5$ to $7\%$ in transfer
+time. Two things separate it from our setting. Its selection signal is
+cumulative attention, so it is not structure-aware in the sense this paper
+means, despite the word semantics in its title; and because it relocates
+tokens rather than choosing among them under a fixed budget, the
+reservation-versus-reweighting question does not arise for it at all, which is
+why its entry in Table~\ref{tab:related} is marked not applicable. It is
+nonetheless the sharpest available statement of the alternative to eviction,
+and a fair reading is that our results bound how much a better-chosen kept set
+can buy when eviction is genuinely forced, not that eviction is the right
+choice whenever host memory and spare bandwidth are available.
+
 % -------------------------------------------------------------------
 \subsection{Positioning}
 \label{sec:related:table}
@@ -398,42 +423,48 @@ of the base model.
 \centering
 \caption{Representative prior work on KV-cache compression. ``Structure
 aware'' means the method conditions on token type or role rather than on
-attention statistics alone; ``KV quant.'' means the method is evaluated
+attention statistics alone; ``Role budget'' records how structure enters
+the retention budget, for the methods in which it does at all: \emph{reserve}
+means a share of the budget is set aside per token role before any
+ranking, \emph{reweight} means role is folded into the score while the
+budget stays global, and \emph{both} means the two are compared against
+each other under one scoring function; ``KV quant.'' means the method is evaluated
 with a low-bit cache; ``Retrain-free'' means it applies to an existing
 checkpoint without gradient updates to the base model. The evaluation-domain column is
 a one-phrase characterisation of the setting each paper reports, not a
 complete account of its experiments; consult the cited work for specifics.}
 \label{tab:related}
 \footnotesize
-\begin{tabularx}{\textwidth}{@{}l l Y Y c c c@{}}
+\begin{tabularx}{\textwidth}{@{}l l Y Y c c c c@{}}
 \toprule
 \textbf{Work} & \textbf{Year} & \textbf{Approach} & \textbf{Evaluation domain} &
-\textbf{Structure} & \textbf{KV} & \textbf{Retrain-} \\
- & & & & \textbf{aware} & \textbf{quant.} & \textbf{free} \\
+\textbf{Structure} & \textbf{Role} & \textbf{KV} & \textbf{Retrain-} \\
+ & & & & \textbf{aware} & \textbf{budget} & \textbf{quant.} & \textbf{free} \\
 \midrule
-MQA~\cite{shazeer2019mqa} & 2019 & single shared key/value head & machine translation, LM & \no & \no & \no \\
-GQA~\cite{ainslie2023gqa} & 2023 & key/value heads shared in groups & summarisation, QA & \no & \no & \no \\
-Scissorhands~\cite{liu2023scissorhands} & 2023 & persistence-of-importance pruning & language modelling, few-shot & \no & \no & \yes \\
-H2O~\cite{zhang2023h2o} & 2023 & accumulated attention, heavy hitters & language modelling, few-shot & \no & \no & \yes \\
-StreamingLLM~\cite{xiao2024streamingllm}& 2024 & attention sinks + recent window & streaming language modelling & \no & \no & \yes \\
-TOVA~\cite{oren2024tova} & 2024 & decoder as bounded multi-state RNN & language modelling, long-range & \no & \no & \yes \\
-SnapKV~\cite{li2024snapkv} & 2024 & windowed score, max-pooled & long-context QA, retrieval & \no & \no & \yes \\
-VATP~\cite{guo2024vatp} & 2024 & attention $\times\ \lVert v\rVert_1$ & long-context benchmarks & \no & \no & \yes \\
-PyramidKV~\cite{cai2024pyramidkv} & 2024 & budget allocated across layers & LongBench-style suites & \no & \no & \yes \\
-Ada-KV~\cite{feng2024adakv} & 2024 & budget allocated across heads & LongBench-style suites & \no & \no & \yes \\
-Keyformer~\cite{adnan2024keyformer} & 2024 & key-token selection, softmax repair & summarisation, QA & \no & \no & \yes \\
-FastGen~\cite{ge2024fastgen} & 2024 & per-head adaptive policies, incl.\ special/punctuation & generative tasks, GPU memory & partial & \no & \yes \\
-SepLLM~\cite{chen2025sepllm} & 2025 & segment compressed into its separator & long-context, streaming & \yes & \no & \yes \\
-KIVI~\cite{liu2024kivi} & 2024 & 2-bit asymmetric, per-channel keys & language modelling, throughput & \no & \yes & \yes \\
-KVQuant~\cite{hooper2024kvquant} & 2024 & non-uniform, pre-rotary key quant. & long-context language modelling & \no & \yes & \yes \\
-GEAR~\cite{kang2024gear} & 2024 & quantization + low-rank residual & reasoning, generative QA & \no & \yes & \yes \\
-ZipCache~\cite{he2024zipcache} & 2024 & saliency-aware mixed precision, $nnz$ norm. & language modelling, long-context & \no & \yes & \yes \\
-Q-Hitter~\cite{zhang2024qhitter} & 2024 & eviction + quantization jointly & language modelling, few-shot & \no & \yes & \yes \\
-MiniKV~\cite{sharma2024minikv} & 2024 & 2-bit cache + selective retention & long-context benchmarks & \no & \yes & \yes \\
-Mandal~\cite{mandal2026adaptive} & 2026 & role-conditional allocation over SnapKV & synthetic JSON + tables, 8 to 32k ctx & \yes & \no & \yes \\
+MQA~\cite{shazeer2019mqa} & 2019 & single shared key/value head & machine translation, LM & \no & \no & \no & \no \\
+GQA~\cite{ainslie2023gqa} & 2023 & key/value heads shared in groups & summarisation, QA & \no & \no & \no & \no \\
+Scissorhands~\cite{liu2023scissorhands} & 2023 & persistence-of-importance pruning & language modelling, few-shot & \no & \no & \no & \yes \\
+H2O~\cite{zhang2023h2o} & 2023 & accumulated attention, heavy hitters & language modelling, few-shot & \no & \no & \no & \yes \\
+StreamingLLM~\cite{xiao2024streamingllm}& 2024 & attention sinks + recent window & streaming language modelling & \no & \no & \no & \yes \\
+TOVA~\cite{oren2024tova} & 2024 & decoder as bounded multi-state RNN & language modelling, long-range & \no & \no & \no & \yes \\
+SnapKV~\cite{li2024snapkv} & 2024 & windowed score, max-pooled & long-context QA, retrieval & \no & \no & \no & \yes \\
+VATP~\cite{guo2024vatp} & 2024 & attention $\times\ \lVert v\rVert_1$ & long-context benchmarks & \no & \no & \no & \yes \\
+PyramidKV~\cite{cai2024pyramidkv} & 2024 & budget allocated across layers & LongBench-style suites & \no & \no & \no & \yes \\
+Ada-KV~\cite{feng2024adakv} & 2024 & budget allocated across heads & LongBench-style suites & \no & \no & \no & \yes \\
+Keyformer~\cite{adnan2024keyformer} & 2024 & key-token selection, softmax repair & summarisation, QA & \no & \no & \no & \yes \\
+FastGen~\cite{ge2024fastgen} & 2024 & per-head adaptive policies, incl.\ special/punctuation & generative tasks, GPU memory & partial & \no & \no & \yes \\
+SepLLM~\cite{chen2025sepllm} & 2025 & segment compressed into its separator & long-context, streaming & \yes & \no & \no & \yes \\
+KIVI~\cite{liu2024kivi} & 2024 & 2-bit asymmetric, per-channel keys & language modelling, throughput & \no & \no & \yes & \yes \\
+KVQuant~\cite{hooper2024kvquant} & 2024 & non-uniform, pre-rotary key quant. & long-context language modelling & \no & \no & \yes & \yes \\
+GEAR~\cite{kang2024gear} & 2024 & quantization + low-rank residual & reasoning, generative QA & \no & \no & \yes & \yes \\
+ZipCache~\cite{he2024zipcache} & 2024 & saliency-aware mixed precision, $nnz$ norm. & language modelling, long-context & \no & \no & \yes & \yes \\
+Q-Hitter~\cite{zhang2024qhitter} & 2024 & eviction + quantization jointly & language modelling, few-shot & \no & \no & \yes & \yes \\
+MiniKV~\cite{sharma2024minikv} & 2024 & 2-bit cache + selective retention & long-context benchmarks & \no & \no & \yes & \yes \\
+Mandal~\cite{mandal2026adaptive} & 2026 & role-conditional allocation, 5 roles + slack & synthetic JSON + tables, 8 to 32k ctx & \yes & reserve & \no & \yes \\
+Yuan et al.~\cite{yuan2026hbm} & 2026 & four-tier hierarchy, cumulative attention & math and reasoning CoT, 7 to 32B & \no & n/a & partial & \yes \\
 \midrule
 \textbf{This work} & 2026 & \textbf{role quotas vs.\ multipliers, under INT4/INT2} &
-8 serialisation formats, density controlled & \yes & \yes & \yes \\
+8 serialisation formats, density controlled & \yes & \textbf{both} & \yes & \yes \\
 \bottomrule
 \end{tabularx}
 \end{table*}
@@ -444,7 +475,9 @@ evaluated under low-bit storage; the intersection is essentially empty, and
 no prior entry treats the density of that structure as a variable to be
 controlled rather than a property of whatever corpus was to hand. We do not
 overstate the claim: the allocator we use is Mandal's
-\cite{mandal2026adaptive}, the quantizer is KIVI's \cite{liu2024kivi}, and
+\cite{mandal2026adaptive}, restricted to the three roles our labels
+distinguish rather than the five it defines, the quantizer is KIVI's
+\cite{liu2024kivi}, and
 the normalisation used for measurement is ZipCache's
 \cite{he2024zipcache}. What is ours is the joint evaluation, the controlled
 density axis, the separation of allocation from reweighting, and the

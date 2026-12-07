@@ -148,17 +148,30 @@ than discovered.
 The key-over-value column is the direct replication axis, and it must be
 read against the right baseline. The antecedent work measures \textsc{key}
 over-retention \emph{under H2O}, reporting $1.94$, $1.79$ and $1.65\times$
-at budgets of $5$, $10$ and $20\%$~\cite{mandal2026adaptive}. Under H2O we
-measure $0.842$, $0.823$ and $0.806$ at budgets of $10$, $20$ and $30\%$:
-not a weaker version of the reported effect but the \emph{opposite sign}: 
-on this model H2O under-retains key tokens relative to values. VATP behaves
-the same way ($0.827$ at $30\%$). Only SnapKV over-retains keys at all, and
-mildly: $1.118$ at $20\%$ and $1.147$ at $30\%$, against the $1.65\times$
-reported for H2O at $20\%$.
+at budgets of $5$, $10$ and $20\%$~\cite{mandal2026adaptive}. At the same
+three budgets, under the same policy, we measure $0.957$, $0.842$ and
+$0.823$: not a weaker version of the reported effect but the \emph{opposite
+sign}, since on this model H2O under-retains key tokens relative to values.
+The ratio stays below one at every budget we ran, from $0.957$ at $5\%$ down
+to $0.806$ at $30\%$, so the disagreement is not an artefact of which cell is
+quoted. VATP behaves the same way ($0.905$ at $5\%$, $0.827$ at $30\%$).
+Only SnapKV over-retains keys at all, and mildly: $1.123$ at $5\%$ and
+$1.147$ at $30\%$, against the $1.94\times$ reported for H2O at $5\%$.
 
 So the replication fails on its own terms. Under the policy the
-antecedent work measures, we do not reproduce the direction of the effect,
-let alone its magnitude. What does hold on this model is the weaker
+antecedent work measures, at the budgets it measures, we do not reproduce
+the direction of the effect, let alone its magnitude. The disagreement is
+sharper than a difference between models. That work reports the key
+over-retention as replicating on all four of the model families it tests,
+Llama, Mistral, Phi-3 and Qwen, and argues from the base-model result that
+it is a property of the pretrained transformer rather than of instruction
+tuning. Phi-3-mini is therefore a model on which it reports the effect and
+we do not. We cannot attribute the difference to the model alone, and we do
+not know which of the remaining differences is responsible: our prompts are
+$1{,}800$ tokens against their $16$k, which for Phi-3 also implies a
+different context variant of the checkpoint, and their role taxonomy has
+five roles assigned by a structural parser with block-level scoping against
+our three. What does hold on this model is the weaker
 statement that \emph{delimiters} are over-retained relative to values, 
 $1.329$ for H2O, $1.425$ for SnapKV, $1.194$ for VATP, stable across budgets,
 and it is that ratio, not the key ratio, which the budget-share account
@@ -547,10 +560,16 @@ Section~\ref{sec:results:seeds} left our disagreement with
 not distinguish from a contradiction without matching their context. We now
 can. Their protocol uses fractional budgets, so the protocol-matched
 comparison is the fixed-fraction grid, which is invalid for the length
-question above but correct for this one. At their $5\%$ budget and their
-$16{,}384$ tokens, quotas beat SnapKV by $+0.320$, winning on $18$ prompts
-and losing on $2$ at $p = 0.0004$; at $10\%$ the margin is $+0.200$ at
-$p = 0.0063$, which does not clear $0.0042$. The two larger budgets sit at
+question above but correct for this one. The comparison is unusually
+tight, because they report the same quantity we do on the same model: the
+gain of the combined role-conditional allocator over SnapKV alone at a $5\%$
+budget, which they give as $+0.36$ on Llama, $+0.24$ on Mistral and
+$+0.00$ on Qwen, and attribute on Qwen to SnapKV's max-pool having already
+cancelled the key bias so that no residual remains for a role correction to
+recover. At their $5\%$ budget and their
+$16{,}384$ tokens, on Qwen2.5-7B-Instruct, we measure $+0.320$: quotas beat
+SnapKV on $18$ prompts and lose on $2$, at $p = 0.0004$. At $10\%$ the
+margin is $+0.200$ at $p = 0.0063$, which does not clear $0.0042$. The two larger budgets sit at
 the full cache's ceiling and cannot separate any pair of arms. So the
 disagreement holds at their own context length and rests on one
 strongly-supported cell. What we withdraw is the \emph{explanation} we

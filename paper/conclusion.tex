@@ -41,8 +41,9 @@ replicate on our model, yet the method works.} Exposure-normalised
 delimiter-to-value attention ranges from $1.46\times$ to $0.80\times$ and
 is negatively rank-correlated with the measured gain ($\rho = -0.66$ over
 six formats). The key-over-value retention ratio fares worse still: the
-antecedent work reports $1.65$ to $1.94\times$ under H2O, and under H2O we
-measure $0.81$ to $0.84$, the opposite sign. We attribute our gain instead to
+antecedent work reports $1.65$ to $1.94\times$ under H2O, and at the same
+budgets under the same policy we measure $0.823$ to $0.957$, the opposite
+sign. We attribute our gain instead to
 budget share: a role-blind policy spends budget in proportion to how many
 tokens compete, and on an HTML table nearly half of them are markup. What
 does hold on this model is delimiter over-retention ($1.19$ to $1.43\times$),
@@ -66,9 +67,14 @@ replicating the central separation on Qwen2.5-7B-Instruct over three
 prompt seeds, so the result is no longer single-model or single-draw. It
 remains two models from two families, both instruction-tuned, both
 evaluated by us, and the limitation is sharpened by our own findings: the
-attention-bias diagnosis did not transfer from the antecedent work's model
-to ours, which is direct evidence that these effects are model-dependent.
-Generality is therefore not established.
+attention-bias diagnosis does not reproduce on our model. We resist the
+comfortable reading of that. The antecedent work reports the same diagnosis
+holding on all four families it tests, Phi-3 and Qwen among them, so this is
+a disagreement about a shared model rather than a demonstration that the
+effect is model-dependent, and our data cannot say which of the differences
+between the two studies accounts for it: context length, checkpoint variant
+or role taxonomy. Generality is therefore not established, and neither is
+the explanation for its absence.
 
 % Review 1, item 24: the eager-attention constraint was stated in
 % Section III-E, where a reader looking for limitations will not find it.
