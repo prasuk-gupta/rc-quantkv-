@@ -597,3 +597,71 @@ Every remaining open item needs a GPU run or new analysis code, not writing:
 - Item 11: a genuine zero-markup prose set.
 - Item 9: additional seeds for the random arm (currently seed 1234 only).
 - Item 3: tab_main, tab_paired and tab_longctx remain n=50 by choice.
+
+### Item 2 -- MEASURED DELIMITER DENSITY of Retrieve.KV, recorded BEFORE the run
+
+Measured with the real Qwen2.5-0.5B tokenizer over the 10 gate examples at
+target_tokens=2048 (28 retained pairs each): **delimiter token fraction
+= 0.060**, identical under both role mappings, because the mappings differ
+only in how the non-delimiter tokens are split.
+
+Why it is so low: each UUID costs ~34 tokens and a pair costs ~67.6 tokens,
+while the structure separating them (`", "`, `": "`, quotes) is a handful of
+tokens. Retrieve.KV is a JSON object that is almost entirely payload.
+
+WHERE THIS FALLS ON OUR OWN AXIS. Lower than every cell we have published:
+csv 0.119, sentence_kv 0.150 (the item-11 control), json 0.401.
+
+PREDICTION, ON RECORD BEFORE THE RUN. The paper's central claim is that the
+role-conditional gain scales with delimiter density. At 0.060 that claim
+predicts a gain at or near zero on this benchmark -- SMALLER than the +0.050
+we measured at density 0.150. So:
+
+* A null or near-null result here CONFIRMS the density claim on public data
+  and must be presented that way, not buried. Item 2 asks for validation on
+  a public benchmark, not for a win on one.
+* A LARGE positive gain here would be evidence AGAINST the density
+  explanation and would have to be reported as such, not as a success.
+
+Committing to both readings now is the whole point: after seeing the number,
+either one could be rationalised.
+
+### Item 2 -- CPU GATE RESULT, mapping D, 2026-12-08
+
+Qwen2.5-0.5B-Instruct, 10 stride-selected examples, 2048 tokens, 28 pairs
+each, budget 0.2, fp. 1097 s on CPU.
+
+| arm | budget | needle_ret | contains |
+|---|---|---|---|
+| full | 1.000 | 1.000 | 0.000 |
+| snapkv | 0.200 | 0.220 | 0.000 |
+| rc_quota:paper_no_key | 0.200 | 0.194 | 0.000 |
+
+GATE VERDICT ON ITS OWN CRITERION: **PASS**. The criterion was that the quota
+arm must not COLLAPSE under mapping D. It does not: 0.194 against SnapKV's
+0.220, the same order of magnitude. A collapse -- which is what we predicted
+for mapping S, where the lookup handle is evicted -- would be near 0.00.
+Mapping D is therefore sound and the loader is correct.
+
+A SECOND PROBLEM THE PRE-REGISTRATION DID NOT ANTICIPATE. Accuracy is 0.000
+for EVERY arm INCLUDING the full cache. Qwen2.5-0.5B simply cannot do
+Retrieve.KV. This is a capability floor, not an eviction effect, and it is the
+same confound already documented for csv (full-cache 0.067) in the item-11
+analysis. It makes the gate silent on accuracy -- which is fine, because the
+gate was only ever about collapse, and `needle_retention` is model-independent
+by construction.
+
+CONSEQUENCE, AND A NEW GATE BEFORE THE FULL SWEEP. Accuracy on this benchmark
+is worth nothing unless the evaluated model clears the floor with a full
+cache. Before spending GPU time on the full (arm x budget x quant) grid, run
+`--arms full --budgets 1.0` on ~10 examples on the real model. If full-cache
+`contains` is at or near zero there too, the accuracy comparison is vacuous
+and item 2 must be reported on needle retention alone, stating plainly why.
+Recording this BEFORE seeing the number, for the same reason as everything
+else in this section.
+
+Directionally, and consistent with the density prediction recorded above:
+quota retains slightly LESS than SnapKV here (0.194 vs 0.220). At delimiter
+density 0.060 there is almost no delimiter mass for the quota to reallocate,
+so there is no headroom for it to win. That is the predicted null, visible
+already in the model-independent metric.

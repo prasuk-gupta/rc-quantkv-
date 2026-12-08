@@ -56,3 +56,6 @@ scripts/make_final_report.js
 artifacts/*.jsonl
 artifacts/kept_*.json
 artifacts/summary.json
+
+# InfiniteBench source examples (21 MB, refetchable via scripts/fetch_retrieve_kv.py)
+data/
