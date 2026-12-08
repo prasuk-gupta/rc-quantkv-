@@ -41,7 +41,7 @@ def build():
 
     lines = []
     for b in BUDGETS:
-        lines.append(B + "multicolumn{6}{@{}l}{"
+        lines.append(B + "multicolumn{6}{l}{"
                      + B + "emph{%d%s%% budget}} %s%s" % (round(b * 100), B, B, B))
         for key, pretty, dens in ORDER:
             full = a[("full", 1.0, key)]
