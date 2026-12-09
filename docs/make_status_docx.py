@@ -3,7 +3,9 @@
 Every status below was checked against the compiled paper, not against
 docs/review2_tracking.md, whose top tables are stale.
 """
+import io
 import os
+import re
 import subprocess
 
 from docx import Document
@@ -24,6 +26,37 @@ def commit():
         return "unknown"
 
 
+
+# ------------------------------------------------------------------ labels
+# Section and table numbers are READ FROM paper/main.aux, never typed here.
+# They shift whenever a subsection is inserted -- adding item 2's section moved
+# six of them at once -- and a stale number in a status report sent to a
+# reviewer is worse than no number at all.
+_AUX = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "paper", "main.aux")
+
+
+def _labels():
+    txt = io.open(_AUX, encoding="utf8", errors="replace").read()
+    out = {}
+    for m in re.finditer(r"newlabel\{([^}]*)\}\{\{([^}]*)\}", txt):
+        v = m.group(2).replace(chr(92) + "mbox", "").replace("{", "").replace("}", "")
+        out[m.group(1)] = v.replace(chr(92), "").strip()
+    if "tab:retrievekv" not in out:
+        raise SystemExit("main.aux has no tab:retrievekv -- rebuild the paper first")
+    return out
+
+
+def _loc(template, labels):
+    """Fill {label} placeholders from main.aux, failing loudly on a typo."""
+    def sub(m):
+        key = m.group(1)
+        if key not in labels:
+            raise SystemExit("no such label in main.aux: " + key)
+        return labels[key]
+    return re.sub(r"\{([^}]+)\}", sub, template)
+
+
 # ------------------------------------------------------------------ content
 # (number, ask, status, evidence, paper location, what is still owed)
 ITEMS = [
@@ -33,7 +66,7 @@ ITEMS = [
      "Done",
      "artifacts/r2_qwen7b_main.jsonl, r2_qwen7b_seeds.jsonl, "
      "r2_qwen7b_seed999.jsonl",
-     "Section IV-K, Table XVII",
+     "Section {sec:results:seeds}, Table {tab:seeds}",
      "Nothing owed. Qwen2.5-7B-Instruct at 4,096 tokens, three prompt seeds, "
      "n = 600 per cell, both precisions, budgets 10/20/30%. Quotas beat SnapKV "
      "in every budget-precision cell. Llama was not run; your wording offered "
@@ -41,21 +74,31 @@ ITEMS = [
 
     (2,
      "Validation on a public benchmark (InfiniteBench KV retrieval or RULER)",
-     "Open",
-     "docs/review2_tracking.md, the role-mapping pre-registration dated "
-     "2026-12-08. No results.",
-     "Named as a limitation in Section II-G and Section V-B",
-     "Everything is owed. The role-mapping decision, the sampling trap in "
-     "Retrieve.KV's deterministic depth sweep, and the primary/secondary "
-     "analysis are all pre-registered, so the remaining work is a GPU run and "
-     "not a design question. This is the single largest acceptance risk."),
+     "Done",
+     "results/retrieve_kv_Qwen2.5-0.5B-Instruct_mapD_t2048.jsonl, 1,800 rows, "
+     "n = 200 examples, 14.6 h on CPU. Pre-registration and both predictions "
+     "recorded in docs/review2_tracking.md before the run.",
+     "Section {sec:results:retrievekv}, Table {tab:retrievekv}",
+     "The result is a null and is reported as one: the quota costs 0.026 "
+     "retention against SnapKV at both budgets, losing on 197 of 200 paired "
+     "examples. That is what the paper's own density claim predicts at "
+     "Retrieve.KV's delimiter density of 0.060, which is below every other "
+     "cell in the paper, and the prediction was recorded in writing before "
+     "the run. Both arms still beat random eviction, so the scoring itself "
+     "transfers to data we did not author. Reported on needle retention "
+     "rather than accuracy, because the largest model that fits the available "
+     "hardware answers nothing correctly even with a full cache; teacher-"
+     "forced answer loss is given alongside and orders the arms identically. "
+     "What is still owed is a public task at HIGH delimiter density, which is "
+     "where the claim makes its strongest prediction; Retrieve.KV cannot "
+     "supply it."),
 
     (3,
      "Increase evaluation samples to 200-500 on the principal comparisons",
      "Partial",
      "r2_qwen7b_seeds (n = 600), r2_random, r2_quota_sweep, r2_sentence_kv "
      "(n = 200-300), r2_quant_formats (n = 480)",
-     "Tables XVII, VI, X, IX and XIII",
+     "Tables {tab:seeds}, {tab:random}, {tab:quotasweep}, {tab:lowdensity} and {tab:int4formats}",
      "The principal comparison is at n = 600 and four further tables are at "
      "n = 200 or more. Three older tables stay at n = 50: the Phi-3 headline, "
      "the paired-difference table and the long-context table. They were left "
@@ -66,7 +109,7 @@ ITEMS = [
      "Long-context experiments at 4K, 8K and 16K or beyond",
      "Partial",
      "artifacts/anchor_sdpa_4k.jsonl, longctx_sdpa_16k_matched.jsonl",
-     "Section IV-L, Table XVIII, Figure 6",
+     "Section {sec:results:longctx}, Table {tab:longctx}, Figure {fig:longctx}",
      "8K was never run. 4,096 and 16,384 are both done at n = 50 on a single "
      "backend, with the absolute kept-token count held equal across the two so "
      "that context length is isolated from cache size. The advantage persists "
@@ -78,7 +121,7 @@ ITEMS = [
      "margin, show whether improved VALUE recall improves answer accuracy",
      "Partial",
      "artifacts/r2_probe_wide.jsonl, r2_probe_keyquota.jsonl, r2_id_phi3.jsonl",
-     "Section IV-J, Tables XIV, XV and XVI",
+     "Section {sec:results:probe}, Tables {tab:probequality}, {tab:probe} and {tab:probesnap}",
      "The mechanism question is answered and it is a negative result: under a "
      "learned probe the specific casualty is the queried record's identifier "
      "span, not a general VALUE deficit. The four named span metrics and the "
@@ -91,7 +134,7 @@ ITEMS = [
      "Done",
      "artifacts/attention_bias_Phi-3-mini-4k-instruct_*.json (six formats), "
      "r2_bias_phi3.json",
-     "Section IV-O, Table XXIII",
+     "Section {sec:results:bias}, Table {tab:bias}",
      "Nothing owed. All 42 published values regenerate from the preserved "
      "artifacts, which carry config, per-layer detail, per-sample spread and "
      "token counts. The table generator now asserts every value against the "
@@ -105,7 +148,7 @@ ITEMS = [
      "Done",
      "All review-2 sweeps carry per-row timing and memory fields; "
      "scripts/report_cost.py reproduces every figure and fails on drift",
-     "Section IV-N, Tables XX, XXI and XXII",
+     "Section {sec:results:cost}, Tables {tab:cost}, {tab:throughput} and {tab:memory}",
      "Nothing owed. All six quantities are reported. One caution is stated in "
      "the text rather than hidden: peak memory is recorded once per process "
      "and so is shared across arms within a run, so the per-arm memory "
@@ -116,7 +159,7 @@ ITEMS = [
      "report accuracy and needle retention",
      "Done",
      "artifacts/r2_quota_sweep.jsonl, n = 200 per cell",
-     "Section IV-G, Table X",
+     "Section {sec:results:quotasweep}, Table {tab:quotasweep}",
      "Nothing owed within the sweep's scope, which is Phi-3, json and xml, "
      "full precision, oracle labels, one seed. A wider sweep would be needed "
      "to locate the turnover point, since accuracy rises to the top of the "
@@ -126,7 +169,7 @@ ITEMS = [
      "Random eviction as a quantitative baseline",
      "Done",
      "artifacts/r2_random.jsonl, n = 200 per cell, five budgets",
-     "Section IV-C, Table VI",
+     "Section {sec:results:random}, Table {tab:random}",
      "One seed only. For an arm whose entire content is a random draw this is "
      "the place a second seed would most obviously help, and the paper says "
      "so rather than attaching an interval to a single draw. The comparison "
@@ -136,7 +179,7 @@ ITEMS = [
      "Expand INT4 to all eight serialisation formats",
      "Done",
      "artifacts/r2_quant_formats.jsonl, n = 60 per format per cell",
-     "Section IV-I, Table XIII",
+     "Section {sec:results:int4formats}, Table {tab:int4formats}",
      "Nothing owed. All eight formats at both precisions. The result is "
      "budget-dependent and reported that way: INT4 is free at a 20% budget "
      "across every format, while at 30% a small cost appears that agrees with "
@@ -148,7 +191,7 @@ ITEMS = [
      "Partial",
      "artifacts/r2_sentence_kv.jsonl, three formats in one sweep, n = 100 per "
      "format per cell",
-     "Section IV-F, Table IX",
+     "Section {sec:results:lowdensity}, Table {tab:lowdensity}",
      "A genuine zero-markup set is still owed. What exists is a low-density "
      "structured control at 0.150 delimiter density, where the advantage falls "
      "to about a third of json's but does not disappear. The paper now says "
@@ -161,7 +204,7 @@ ITEMS = [
      "Done",
      "Both antecedent PDFs read in full and every quoted figure checked "
      "against them",
-     "Section II-H, Table I",
+     "Section {sec:related:table}, Table {tab:related}",
      "Nothing owed. Table I gains a column recording how structure enters the "
      "retention budget, with values reserve, reweight, both, or not "
      "applicable. Only three of twenty-two rows are non-empty, which is the "
@@ -338,7 +381,9 @@ def main():
     para(doc, "")
 
     doc.add_heading("Item by item", level=1)
+    labels = _labels()
     for num, ask, status, evidence, where, owed in ITEMS:
+        where = _loc(where, labels)
         doc.add_heading("%d. %s" % (num, ask), level=2)
         tt = doc.add_table(rows=0, cols=2)
         tt.style = "Table Grid"

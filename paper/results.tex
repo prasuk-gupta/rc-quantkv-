@@ -316,6 +316,80 @@ control that would settle it and we have not run one. Until then the
 dose-response is supported over the range we can measure and the intercept
 is not established.
 
+\subsection{Validation on a public benchmark}
+\label{sec:results:retrievekv}
+
+\input{tab_retrievekv}
+
+Everything so far rests on a generator we wrote. To test the method on data we
+did not author, we ran InfiniteBench's key-value retrieval task,
+Retrieve.KV~\cite{zhang2024infinitebench}: a JSON object of unique
+key--value pairs in which the question names one key and the answer is its
+value. We use the benchmark's own examples, its own question text and its own
+answers. The official task averages about $90$k tokens per example, beyond our
+hardware, so pairs are subsampled to $28$ with the queried pair always retained
+at its original depth; we call this Retrieve.KV subsampled to $28$ pairs
+rather than plain InfiniteBench, and $n = 200$ of the $500$ examples.
+
+Two choices were fixed in writing before the data was loaded, because either
+could have been made to favour us afterwards. The first is the role mapping.
+Retrieve.KV's JSON keys are unique per-pair UUIDs, and our own definition in
+Section~\ref{sec:method} calls a \textsc{key} a field name, so under the
+paper's published taxonomy this task contains no \textsc{key} tokens at all
+and both UUIDs are \textsc{value}. That mapping is the primary one reported
+here. It has a consequence worth stating plainly: with no \textsc{key} tokens
+to suppress, the multiplier arm must reduce exactly to SnapKV, and
+Table~\ref{tab:retrievekv} shows that it does, to every decimal place and on
+all $200$ paired examples. That is a correctness check on the mapping rather
+than a result.
+
+The second is the sampling rule. Needle depth in Retrieve.KV is not random but
+a deterministic sweep, the queried pair sitting at index $5i$ of example $i$,
+so the obvious subsample of the first $200$ examples would have tested only
+needles in the first $40\%$ of each document. Examples are therefore selected
+by uniform stride over all $500$, covering depths $0.000$ to $0.996$. That
+precaution turned out to matter: retention rises steeply with depth for both
+attention-scored arms, correlating at $r = 0.454$ for SnapKV and $r = 0.425$
+for the quota, from $0.199$ in the shallowest third of depths to $0.367$ in
+the deepest. The random arm is flat over the same range, $r = 0.064$ and
+$0.178$ against $0.179$, which confirms the effect is positional rather than
+an artefact of the measurement. A contiguous prefix would have understated
+both scored arms while leaving the random baseline untouched, distorting the
+very comparison the table makes.
+
+The reported metric is needle retention, not accuracy, and the reason is a
+capability floor rather than a choice of convenience. The largest model that
+fits the hardware this benchmark was run on answers no example correctly even
+with an uncompressed cache, so every arm scores zero on \texttt{contains} and
+the column carries no information. Retention records whether the answer's
+tokens survived eviction and is independent of whether the model could read
+them, which is the same reason it is the primary metric for the density test
+in Section~\ref{sec:results:density}. Teacher-forced answer loss is reported
+alongside it and is not floored; it orders the arms identically.
+
+The result is a null, and it is the null we predicted. Retrieve.KV's delimiter
+density is $0.060$, lower than any cell in this paper, below csv at $0.119$
+and below the sentence\_kv control at $0.150$, because a $36$-character UUID
+costs roughly $34$ tokens while the punctuation between pairs costs a handful.
+Our dose-response claim therefore predicts no benefit here, and we recorded
+that prediction before running. The quota does not merely fail to help: it
+costs $-0.026$ retention at both budgets, with confidence intervals excluding
+zero and losing on $197$ of $200$ paired examples, and $+0.059$ to $+0.094$
+nats of answer loss. With almost no delimiter mass to reallocate, reserving a
+quota for \textsc{value} can only displace tokens that attention had ranked
+more highly, and it does.
+
+What the benchmark does confirm is that the underlying scoring works on data
+we did not write: SnapKV beats random eviction by $+0.055$ and $+0.067$, and
+even the quota beats random by $+0.029$ and $+0.041$, all four intervals
+excluding zero. The honest summary is that on a public benchmark at a
+delimiter density below anything our method was designed for, role-conditional
+reservation is a small, reliable loss, and that this is what the paper's own
+density claim predicts. A reader is entitled to ask whether the claim would
+have survived a public task at high density; we cannot answer that, because
+Retrieve.KV is the public key-value task available to us and it sits at the
+bottom of the range.
+
 \subsection{How much does the \textsc{value} quota matter?}
 \label{sec:results:quotasweep}
 

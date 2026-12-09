@@ -191,11 +191,14 @@ exclusive. This requires either two accelerators or 4-bit weights, and a
 model-specific probe, since (\ref{eq:probe}) is tied to a particular
 hidden-state geometry.
 
-Validating on InfiniteBench key-value
-retrieval~\cite{zhang2024infinitebench} would remove the synthetic-data
-exposure at the cost of losing ground-truth labels, which makes it a test
-of the probe-labelled pipeline specifically: the configuration that most
-needs independent evidence.
+InfiniteBench key-value retrieval~\cite{zhang2024infinitebench} has now been
+run (Section~\ref{sec:results:retrievekv}) and removes part of the
+synthetic-data exposure, but it sits at a delimiter density of $0.060$, below
+anything the method was designed for, and returns the null the dose-response
+claim predicts there. What it cannot supply is a public task at high density,
+which is where the claim makes its strongest prediction and where independent
+evidence is still missing. Constructing one, or finding one, is the most
+direct way to close the remaining gap.
 
 Improving the probe is the highest-leverage change available,
 because the allocator is already shown to work given labels. The span

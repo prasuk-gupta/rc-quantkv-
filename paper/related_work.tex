@@ -385,11 +385,12 @@ None of these supplies ground-truth structural role labels for every token,
 and none permits delimiter density to be varied while records, answer and
 prompt length are held fixed. Both are requirements of the central
 hypothesis rather than conveniences, which is why Section~\ref{sec:method:data}
-uses a controlled generator instead. We did not run InfiniteBench, RULER or
-LongBench, and we make no claim about our method's behaviour on them;
-validating on InfiniteBench's key-value retrieval task is identified in
-Section~\ref{sec:conclusion:future} as the most direct way to remove this
-limitation.
+uses a controlled generator instead. We ran InfiniteBench's key-value
+retrieval task as an external check, reported in
+Section~\ref{sec:results:retrievekv}; it confirms the dose-response claim by
+returning the null that claim predicts at its delimiter density of $0.060$.
+We did not run RULER or LongBench and make no claim about our method's
+behaviour on them.
 
 The most recent work in this area moves the question from which tokens to
 keep to where they are kept. Yuan et al.~\cite{yuan2026hbm} sort tokens
