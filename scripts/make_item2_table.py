@@ -85,15 +85,19 @@ def build():
     n = len(full)
     n_s = len(idx_s[("full", 1.0)])
 
-    lines = [B + "multicolumn{6}{l}{" + B + "emph{Mapping D (primary): no "
-             + B + "textsc{key} tokens exist, $n=%d$}} %s%s" % (n, B, B)]
+    # No 	extsc inside \emph: small-caps italic has no shape in Times and
+    # LaTeX warns about it on every build.
+    lines = [B + "multicolumn{6}{l}{" + B
+             + "emph{Mapping D (primary): no key-role tokens exist, $n=%d$}} %s%s"
+             % (n, B, B)]
     lines.append(_row(idx, "full", 1.0))
     for b in BUDGETS:
         for arm in ORDER:
             lines.append(_row(idx, arm, b))
     lines.append(B + "midrule")
-    lines.append(B + "multicolumn{6}{l}{" + B + "emph{Mapping S (secondary): the "
-                 "lookup key is labelled " + B + "textsc{key}, $n=%d$}} %s%s" % (n_s, B, B))
+    lines.append(B + "multicolumn{6}{l}{" + B
+                 + "emph{Mapping S (secondary): the lookup key carries the key "
+                 "role, $n=%d$}} %s%s" % (n_s, B, B))
     for arm in ORDER:
         if arm == "random":
             continue

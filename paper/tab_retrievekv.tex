@@ -12,7 +12,7 @@
 \toprule
 Arm & Budget & Answer ret. & Handle ret. & Answer NLL & $-$SnapKV \\
 \midrule
-\multicolumn{6}{l}{\emph{Mapping D (primary): no \textsc{key} tokens exist, $n=200$}} \\
+\multicolumn{6}{l}{\emph{Mapping D (primary): no key-role tokens exist, $n=200$}} \\
 Full cache & --- & 1.000 & 1.000 & 0.316 & --- \\
 Random & 20\% & 0.178 & 0.177 & 2.900 & $-0.055$ \\
 SnapKV & 20\% & 0.233 & 0.385 & 2.467 & --- \\
@@ -23,7 +23,7 @@ SnapKV & 30\% & 0.347 & 0.507 & 2.103 & --- \\
 Multipliers & 30\% & 0.347 & 0.507 & 2.103 & $+0.000$ \\
 Quota & 30\% & 0.321 & 0.483 & 2.198 & $-0.026$ \\
 \midrule
-\multicolumn{6}{l}{\emph{Mapping S (secondary): the lookup key is labelled \textsc{key}, $n=60$}} \\
+\multicolumn{6}{l}{\emph{Mapping S (secondary): the lookup key carries the key role, $n=60$}} \\
 SnapKV & 20\% & 0.207 & 0.374 & 2.408 & --- \\
 Multipliers & 20\% & 0.326 & 0.134 & 2.022 & $+0.119$ \\
 Quota & 20\% & 0.341 & 0.000 & 1.893 & $+0.134$ \\
