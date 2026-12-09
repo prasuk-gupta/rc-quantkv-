@@ -379,6 +379,33 @@ nats of answer loss. With almost no delimiter mass to reallocate, reserving a
 quota for \textsc{value} can only displace tokens that attention had ranked
 more highly, and it does.
 
+The secondary mapping was meant only for completeness and produced the most
+useful result in this section. Labelling the lookup key \textsc{key}, as a
+probe trained on schema data would, makes the role-conditional arms look
+emphatically successful: the quota gains $+0.134$ answer retention over
+SnapKV and the multipliers $+0.119$, larger than any gain this paper reports
+anywhere else. Both are artefacts. Because the answer is a value, evicting
+every key frees budget that is then spent on values, and the metric rewards
+exactly that. The adjacent column shows what it cost: retention of the queried
+key itself, the token span that identifies which of the $28$ values is the
+answer, falls from $0.374$ under SnapKV to $0.134$ under the multipliers and
+to $0.000$ under the quota. The quota arm evicts the entire lookup handle on
+every example, and is rewarded for it.
+
+We predicted before running that mapping S would hurt the key-suppressing
+arms. On task accuracy it certainly would, since the handle is gone; on the
+metric we can actually measure it does the opposite, and we had not
+anticipated that inversion. The mechanism we warned about is real and the
+direction we predicted for it was wrong. We report this prominently because
+it is a limitation of our own primary metric and not of the benchmark:
+needle retention is model-independent, which is why this paper leans on it,
+but it is blind to whether the retained answer remains identifiable. Wherever
+an eviction policy is allowed to discard the tokens that disambiguate the
+answer, retention alone can be made to look arbitrarily good. The role
+definition in Section~\ref{sec:method} is what prevents this in our own
+experiments, and that protection is a modelling assumption rather than
+something the metric enforces.
+
 What the benchmark does confirm is that the underlying scoring works on data
 we did not write: SnapKV beats random eviction by $+0.055$ and $+0.067$, and
 even the quota beats random by $+0.029$ and $+0.041$, all four intervals

@@ -665,3 +665,40 @@ quota retains slightly LESS than SnapKV here (0.194 vs 0.220). At delimiter
 density 0.060 there is almost no delimiter mass for the quota to reallocate,
 so there is no headroom for it to win. That is the predicted null, visible
 already in the model-independent metric.
+
+### Item 2 -- MAPPING S RESULT: the prediction's direction was wrong, 2026-12-09
+
+n=60, budget 0.2, fp, Qwen2.5-0.5B.
+
+| arm | answer ret. | HANDLE ret. | nll |
+|---|---|---|---|
+| snapkv | 0.207 | 0.374 | 2.408 |
+| multipliers | 0.326 | 0.134 | 2.022 |
+| quota | 0.341 | **0.000** | 1.893 |
+
+The pre-registration said: "we expect MAPPING S to hurt the KEY-suppressing
+arms substantially, and we will NOT present that as a failure of the method."
+
+On the metric we can measure, the opposite happened. The key-suppressing arms
+WIN, and win big: +0.134 answer retention for the quota, larger than any gain
+reported anywhere in this paper. The mechanism is simple and we missed it: the
+answer is a VALUE, so evicting every KEY frees budget that is spent on VALUEs,
+and needle retention counts exactly that.
+
+The mechanism we warned about is nonetheless real, and `id_retention_mean`
+measures it directly: the queried key -- the span that says which of the 28
+values is the answer -- drops to 0.000 under the quota. It evicts the entire
+lookup handle on every example and is rewarded by the metric for doing so.
+
+BE EXACT WHEN DESCRIBING THIS. The prediction was about task accuracy and on
+accuracy it is almost certainly right; it was wrong about the DIRECTION on
+retention, and we did not anticipate the inversion. Do not retrofit the
+prediction to claim it was confirmed.
+
+WHY IT IS WORTH MORE THAN THE PRIMARY RESULT. It is a limitation of OUR OWN
+primary metric, found by our own control. Needle retention is blind to whether
+the retained answer is still identifiable, so any policy free to discard the
+disambiguating tokens can be made to look arbitrarily good on it. What stops
+this in our own experiments is the role DEFINITION, which is a modelling
+assumption and not something the metric enforces. This is now stated in
+Section IV-G rather than buried.
