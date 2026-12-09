@@ -1,0 +1,72 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "checkpoint": "checkpoints/probe_Qwen2.5-0.5B-Instruct.pt",
+  "formats": [
+    "json",
+    "csv",
+    "xml",
+    "yaml"
+  ],
+  "n_per_format": 25,
+  "target_tokens": 1024,
+  "seed": 4321,
+  "n_samples": 100,
+  "sweep": [
+    {
+      "margin": 0.0,
+      "token_value_recall": 0.7149933706540955,
+      "value_span_recall": 0.3087905935050392,
+      "value_span_precision": 0.16290060552355634,
+      "value_span_f1": 0.21328434690128587,
+      "answer_span_recall": 0.52
+    },
+    {
+      "margin": 0.5,
+      "token_value_recall": 0.8399933706540955,
+      "value_span_recall": 0.4239921612541993,
+      "value_span_precision": 0.21350532177345458,
+      "value_span_f1": 0.2839998124794899,
+      "answer_span_recall": 0.68
+    },
+    {
+      "margin": 1.0,
+      "token_value_recall": 0.9355111962286388,
+      "value_span_recall": 0.520996640537514,
+      "value_span_precision": 0.28069381598793364,
+      "value_span_f1": 0.364830425406783,
+      "answer_span_recall": 0.81
+    },
+    {
+      "margin": 1.5,
+      "token_value_recall": 0.9578299941072481,
+      "value_span_recall": 0.5264557670772676,
+      "value_span_precision": 0.29069407945586645,
+      "value_span_f1": 0.37456428642565476,
+      "answer_span_recall": 0.85
+    },
+    {
+      "margin": 2.0,
+      "token_value_recall": 0.9679949911608722,
+      "value_span_recall": 0.4596864501679731,
+      "value_span_precision": 0.28020477815699657,
+      "value_span_f1": 0.34817642069550464,
+      "answer_span_recall": 0.92
+    },
+    {
+      "margin": 3.0,
+      "token_value_recall": 0.9953226281673542,
+      "value_span_recall": 0.28429451287793955,
+      "value_span_precision": 0.22879351132139236,
+      "value_span_f1": 0.2535422258286,
+      "answer_span_recall": 1.0
+    },
+    {
+      "margin": 4.0,
+      "token_value_recall": 0.9995027990571597,
+      "value_span_recall": 0.23362262038073908,
+      "value_span_precision": 0.20383488031265265,
+      "value_span_f1": 0.21771458387685882,
+      "answer_span_recall": 1.0
+    }
+  ]
+}

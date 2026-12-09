@@ -120,13 +120,24 @@ ITEMS = [
      "recall, complete-answer-span recall, span-level F1, tune the decision "
      "margin, show whether improved VALUE recall improves answer accuracy",
      "Partial",
-     "artifacts/r2_probe_wide.jsonl, r2_probe_keyquota.jsonl, r2_id_phi3.jsonl",
-     "Section {sec:results:probe}, Tables {tab:probequality}, {tab:probe} and {tab:probesnap}",
-     "The mechanism question is answered and it is a negative result: under a "
-     "learned probe the specific casualty is the queried record's identifier "
-     "span, not a general VALUE deficit. The four named span metrics and the "
-     "decision-margin sweep are not computed. This is analysis code over "
-     "existing predictions, not a GPU run."),
+     "artifacts/r2_probe_wide.jsonl, r2_probe_keyquota.jsonl, r2_id_phi3.jsonl, "
+     "r2_probe_spans.json (100 held-out documents, scripts/probe_span_metrics.py)",
+     "Section {sec:results:probe}, Tables {tab:probequality}, {tab:probe}, "
+     "{tab:probesnap} and {tab:probespans}",
+     "Four of the five asks are now done: VALUE-span recall, span-level F1, "
+     "complete-answer-span recall and the decision-margin sweep, all at span "
+     "level over 100 held-out documents. The result is that the three metrics "
+     "disagree about the margin, which is why it could not be set before: "
+     "token recall is monotone and says only 'higher', span F1 peaks at margin "
+     "1.5, and answer-span recall only reaches 1.000 at margin 3.0 -- where "
+     "span fidelity has collapsed to 0.284 because the probe secures the "
+     "answer by labelling almost everything VALUE. The paper reports the "
+     "operating range rather than one tuned number. STILL OWED, and the reason "
+     "this stays Partial: whether moving along that range changes downstream "
+     "answer ACCURACY. That needs the eviction evaluation re-run at several "
+     "margins with probe labels. The mechanism result stands unchanged -- the "
+     "specific casualty under a learned probe is the queried identifier span, "
+     "not a general VALUE deficit."),
 
     (6,
      "Re-run the Phi-3 attention-bias experiments; preserve raw outputs, "

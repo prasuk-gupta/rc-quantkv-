@@ -644,11 +644,45 @@ The binding constraint is therefore label quality, not allocation policy.
 That is an encouraging diagnosis in one respect: the allocator is already
 shown to be effective given labels, so the remaining work is a
 classification problem rather than a search over policies. The probe's
-decision margin already trades \textsc{value} precision for recall at
-inference time without retraining, on the Qwen pilot, raising the margin
-to $1.0$ lifts value recall from $0.893$ to $0.981$ at a cost in precision,
-and tuning that trade-off against the span-survival arithmetic above is
-the obvious next step.
+decision margin trades \textsc{value} precision for recall at inference
+time without retraining, and Table~\ref{tab:probespans} measures that trade
+at span level on $100$ held-out documents.
+
+\input{tab_probespans}
+
+The three columns disagree about where the margin belongs, and the
+disagreement is the finding. Token recall is monotone: it climbs from
+$0.715$ to $0.9995$ and never turns over, so it says only ``higher'', which
+is why a per-token number cannot set this parameter and why the margin has
+been chosen by eye until now. Span-level agreement does turn over, peaking
+at margin $1.5$ on both span recall and span F1 and then collapsing to
+$0.234$ by margin $4.0$. Nothing has got worse at the token level there;
+the probe has simply begun labelling long stretches as \textsc{value}, which
+merges adjacent spans, and exact-match span agreement falls even as token
+recall approaches one.
+
+Answer-span recall, the fraction of documents in which every token of the
+answer is labelled \textsc{value}, is the column the eviction policy
+actually depends on, and it is monotone again: $0.52$ at margin zero,
+$0.85$ at $1.5$, and $1.000$ from margin $3.0$. So the margin that
+guarantees the answer survives labelling is also the margin at which span
+fidelity has collapsed to $0.284$. That is not a coincidence but the same
+effect from two sides: the probe secures the answer by labelling
+indiscriminately, which is exactly the behaviour
+Section~\ref{sec:results:retrievekv} shows a retention metric will reward.
+At margin $3.0$ the probe is close to ``protect all content'', and a policy
+fed those labels is conditioning on much less role information than the
+label count suggests, which is a mechanism for the probe-versus-oracle gap
+reported above rather than merely a correlate of it.
+
+We therefore report the operating range instead of a single tuned number.
+Margin $1.5$ is the best-labelled point and $3.0$ the safest, and no value
+in between is good at both. What we have not measured is the end of the
+chain the professor asked about: whether moving along this range changes
+downstream answer accuracy. That requires the full eviction evaluation
+re-run at several margins with probe labels, which we have not done, so the
+link from \textsc{value} recall to accuracy remains argued rather than
+shown.
 
 \subsection{Cross-model replication and seed robustness}
 \label{sec:results:seeds}
