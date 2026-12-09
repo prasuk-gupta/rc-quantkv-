@@ -53,17 +53,26 @@ The main additions since the last version:
   time, quantization time, decoding throughput and peak memory — is in
   Sections IV-M and IV-N.
 
-<!-- REPLACE THIS PARAGRAPH ONCE THE RETRIEVE.KV RUN IS IN THE PAPER -->
-On the public-benchmark validation, I did not want to report a number I could
-not stand behind, so I have fixed every methodological choice in writing
-before touching the data, rather than after. On InfiniteBench Retrieve.KV I
-have measured the real file's format and found that its needle depth is a
-deterministic sweep over the 500 examples, not random, so the obvious
-"first 200 examples" subsample would have tested only the first 40% of each
-document — a serious bias for an eviction paper. The sampling rule, the
-role mapping and the pass/fail gate are all recorded. The run itself is
-scheduled next and I will send you that result as soon as it is in the paper.
-<!-- END REPLACE -->
+- **Public-benchmark validation** is in Section IV-G, Table X. We ran
+  InfiniteBench Retrieve.KV on 200 examples, selected by uniform stride over
+  all 500 rather than as a block, because the benchmark's needle depth turns
+  out to be a deterministic sweep and the obvious "first 200" subsample would
+  have tested only the front 40% of each document. That precaution mattered:
+  retention correlates with depth at r = 0.45 for the scored arms while the
+  random baseline is flat, so a contiguous sample would have distorted the
+  comparison itself.
+
+  I should be direct about the outcome, because it is a negative one. On this
+  benchmark the role-conditional quota does not help; it costs 0.026 retention
+  against SnapKV at both budgets, losing on 197 of 200 paired examples. That
+  is what our own density claim predicts: Retrieve.KV's delimiter density is
+  0.060, below every other cell in the paper, and we recorded that prediction
+  in writing before running anything, together with what a positive result
+  would have meant against us. Both arms still beat random eviction, so the
+  scoring transfers to data we did not author. The paper reports this as a
+  confirmation of the dose-response claim rather than as a success, and says
+  plainly that a public task at high delimiter density — which is where the
+  claim is strongest — is still missing.
 
 I would be grateful for your comments on anything that still needs tightening.
 
@@ -72,17 +81,12 @@ Prasuk Gupta
 
 ---
 
-## After the Retrieve.KV run lands, replace that paragraph with:
+## Status of the twelve items as this draft stands
 
-> **Public-benchmark validation** is in Section IV-?? , Table ??. The paper now
-> reports InfiniteBench Retrieve.KV, subsampled to N key-value pairs from the
-> official ~90k-token task, at n = 2xx examples selected by uniform stride over
-> all 500 so that needle depth is covered evenly from 0.00 to 0.99. Depth is
-> recorded per row. This also puts the sample size on public data well above
-> the 200 you asked for.
+Done: 1, 2, 6, 7, 8, 9, 10, 12.  Partial: 3, 4, 5, 11.  Open: none.
 
-and also fix, in the paper itself:
-- `paper/related_work.tex:388` — "We did not run InfiniteBench, RULER or ..."
-- `paper/conclusion.tex:195` — validating "would remove the synthetic-data ..."
-
-then regenerate the status docx and the Turnitin docx, and re-sync Overleaf.
+The four partials are named honestly in the attached status document:
+three older tables stay at n = 50 by deliberate choice (item 3), the 8K
+context point was never run (item 4), the span-level probe metrics and the
+margin sweep are still owed (item 5), and the prose control is a low-density
+structured set rather than genuine zero-markup prose (item 11).
