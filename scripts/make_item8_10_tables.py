@@ -169,7 +169,7 @@ def int4_formats():
         "%% Source: artifacts/r2_quant_formats.jsonl (4800 rows, Phi-3-mini-4k-instruct,\n"
         "%% n=60 per format per cell, oracle roles, seed 1234).\n"
         "%% Verify with: python scripts/make_item8_10_tables.py --check\n"
-        + B + "begin{table}[t]\n"
+        + B + "begin{table*}[t]\n"
         + B + "caption{INT4 storage across all eight serialisation formats.}\n"
         + B + "label{tab:int4formats}\n"
         + B + "centering\n" + B + "footnotesize\n"
@@ -181,7 +181,7 @@ def int4_formats():
         + B + B + "\n"
         "& & fp & fp & INT4 & fp & fp & INT4 " + B + B + "\n"
         + B + "midrule\n" + "\n".join(lines) + "\n"
-        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table}\n"
+        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table*}\n"
     )
     return tex, foot, deltas
 

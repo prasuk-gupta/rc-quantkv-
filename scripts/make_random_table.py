@@ -100,7 +100,7 @@ def build():
         "%% Source: artifacts/r2_random.jsonl (4200 rows, Phi-3-mini-4k-instruct,\n"
         "%% json+xml, n=200 per cell, fp storage, oracle roles, seed 1234).\n"
         "%% Verify with: python scripts/make_random_table.py --check\n"
-        + B + "begin{table}[t]\n"
+        + B + "begin{table*}[t]\n"
         + B + "caption{Random eviction as a baseline, Phi-3-mini-4k-instruct.}\n"
         + B + "label{tab:random}\n"
         + B + "centering\n"
@@ -112,7 +112,7 @@ def build():
         + body + "\n"
         + B + "bottomrule\n"
         + B + "end{tabular}\n"
-        + B + "end{table}\n"
+        + B + "end{table*}\n"
     )
     return tex, fullmean
 

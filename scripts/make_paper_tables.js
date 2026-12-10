@@ -132,7 +132,7 @@ Test suite       & 552 tests \\\\
     const name = bold ? `\\textbf{${label}}` : label;
     return `${name} & ${cells.join(" & ")} \\\\`;
   }).join("\n");
-  write("tab_main.tex", `\\begin{table}[t]
+  write("tab_main.tex", `\\begin{table*}[t]
 \\centering
 \\caption{Fraction of questions answered, full precision, oracle roles.
 All cells use the same 50 prompts (\\texttt{json}+\\texttt{xml}), so rows
@@ -147,7 +147,7 @@ ${ci(N.full_cache.fp.contains).replace("+", "")}.}
 ${rows}
 \\bottomrule
 \\end{tabular}
-\\end{table}
+\\end{table*}
 `, "headline accuracy by arm and budget");
 }
 

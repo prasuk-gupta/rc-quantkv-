@@ -67,7 +67,7 @@ def build():
         "%% Source: artifacts/r2_sentence_kv.jsonl (2100 rows, Phi-3-mini-4k-instruct,\n"
         "%% n=100 per format per cell, fp storage, oracle roles, seed 1234).\n"
         "%% Verify with: python scripts/make_item11_table.py --check\n"
-        + B + "begin{table}[t]\n"
+        + B + "begin{table*}[t]\n"
         + B + "caption{The low-density control, measured in one sweep.}\n"
         + B + "label{tab:lowdensity}\n"
         + B + "centering\n" + B + "footnotesize\n"
@@ -75,7 +75,7 @@ def build():
         "Format & Dens. & Full & SnapKV & Quota & Quota $-$ SnapKV (95" + B + "% CI) "
         + B + B + "\n" + B + "midrule\n"
         + "\n".join(lines) + "\n"
-        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table}\n"
+        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table*}\n"
     )
 
 

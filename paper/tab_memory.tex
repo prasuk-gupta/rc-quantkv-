@@ -12,7 +12,7 @@
 % with score_mode=none, so it isolates the backend. The Qwen pair does not
 % isolate it: the eager run also used full-matrix scoring while the SDPA run
 % used window scoring, so its figure is eager plus full-matrix scoring.
-\begin{table}[t]
+\begin{table*}[t]
 \centering
 \caption{Memory, in MB.}
 \label{tab:memory}
@@ -37,4 +37,4 @@ $16{,}384$ & $0.30$ & $942$ & $282$ & $659$ & $1{,}423$ \\
 \quad SDPA, window scoring       & & & & $15{,}376$ & $+4{,}203$ \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}

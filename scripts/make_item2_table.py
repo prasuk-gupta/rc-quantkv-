@@ -109,7 +109,7 @@ def build():
         "%% InfiniteBench Retrieve.KV subsampled to 28 pairs, n=%d by uniform stride\n"
         "%% over all 500 examples, mapping D, fp, Qwen2.5-0.5B-Instruct.\n"
         "%% Verify with: python scripts/make_item2_table.py --check\n" % n
-        + B + "begin{table}[t]\n"
+        + B + "begin{table*}[t]\n"
         + B + "caption{Role-conditional eviction on a public benchmark, and what the headline metric hides.}\n"
         + B + "label{tab:retrievekv}\n"
         + B + "centering\n" + B + "footnotesize\n"
@@ -117,7 +117,7 @@ def build():
         "Arm & Budget & Answer ret. & Handle ret. & Answer NLL & $-$SnapKV "
         + B + B + "\n" + B + "midrule\n"
         + "\n".join(lines) + "\n"
-        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table}\n"
+        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table*}\n"
     )
 
 
