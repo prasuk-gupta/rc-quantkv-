@@ -1,43 +1,87 @@
 {
- "model": "Qwen/Qwen2.5-0.5B-Instruct",
  "seed": 20261211,
  "n_docs_per_format": 40,
- "note": "Token role = role of the token's first character. prose labels field words VALUE, so its key density is 0 by construction; the alternative labelling that calls them KEY is reported in the paper as a secondary reading.",
- "formats": [
+ "note": "Token role by offset majority vote (the project's own align_roles_to_tokens), the same rule as probe training and the published delimiter_token_fraction. Phi-3 is reported for comparability with the low-density table and reproduces its csv/sentence_kv/json densities to within 0.006; Qwen is the model the prose arms run on. prose labels field words VALUE, so its key density is 0 by construction, and that, not its delimiter density, is what distinguishes it from csv.",
+ "tokenizers": [
   {
-   "format": "json",
-   "delimiter_density": 0.38201378575890377,
-   "key_density": 0.17613462823732104,
-   "mean_tokens": 702.1,
-   "n_docs": 40
+   "model": "microsoft/Phi-3-mini-4k-instruct",
+   "formats": [
+    {
+     "format": "json",
+     "delimiter_density": 0.4031296701058499,
+     "key_density": 0.1958972894989394,
+     "mean_tokens": 819.15,
+     "n_docs": 40
+    },
+    {
+     "format": "xml",
+     "delimiter_density": 0.36618911737880877,
+     "key_density": 0.31051106439717163,
+     "mean_tokens": 1028.45,
+     "n_docs": 40
+    },
+    {
+     "format": "csv",
+     "delimiter_density": 0.12652344559720644,
+     "key_density": 0.05114191816415582,
+     "mean_tokens": 399.425,
+     "n_docs": 40
+    },
+    {
+     "format": "sentence_kv",
+     "delimiter_density": 0.14505964118236508,
+     "key_density": 0.2773483359632022,
+     "mean_tokens": 567.825,
+     "n_docs": 40
+    },
+    {
+     "format": "prose",
+     "delimiter_density": 0.0649968740645332,
+     "key_density": 0.0,
+     "mean_tokens": 779.825,
+     "n_docs": 40
+    }
+   ]
   },
   {
-   "format": "xml",
-   "delimiter_density": 0.34892100239064455,
-   "key_density": 0.2866853334509177,
-   "mean_tokens": 858.0,
-   "n_docs": 40
-  },
-  {
-   "format": "csv",
-   "delimiter_density": 0.08992274824419075,
-   "key_density": 0.046778479980459815,
-   "mean_tokens": 360.825,
-   "n_docs": 40
-  },
-  {
-   "format": "sentence_kv",
-   "delimiter_density": 0.14787828617774462,
-   "key_density": 0.24019460473280665,
-   "mean_tokens": 505.775,
-   "n_docs": 40
-  },
-  {
-   "format": "prose",
-   "delimiter_density": 0.0720338615416936,
-   "key_density": 0.0,
-   "mean_tokens": 703.775,
-   "n_docs": 40
+   "model": "Qwen/Qwen2.5-0.5B-Instruct",
+   "formats": [
+    {
+     "format": "json",
+     "delimiter_density": 0.38201378575890377,
+     "key_density": 0.17613462823732104,
+     "mean_tokens": 702.1,
+     "n_docs": 40
+    },
+    {
+     "format": "xml",
+     "delimiter_density": 0.34892100239064455,
+     "key_density": 0.2866853334509177,
+     "mean_tokens": 858.0,
+     "n_docs": 40
+    },
+    {
+     "format": "csv",
+     "delimiter_density": 0.08992274824419075,
+     "key_density": 0.046778479980459815,
+     "mean_tokens": 360.825,
+     "n_docs": 40
+    },
+    {
+     "format": "sentence_kv",
+     "delimiter_density": 0.14787828617774462,
+     "key_density": 0.24019460473280665,
+     "mean_tokens": 505.775,
+     "n_docs": 40
+    },
+    {
+     "format": "prose",
+     "delimiter_density": 0.0720338615416936,
+     "key_density": 0.0,
+     "mean_tokens": 703.775,
+     "n_docs": 40
+    }
+   ]
   }
  ]
 }

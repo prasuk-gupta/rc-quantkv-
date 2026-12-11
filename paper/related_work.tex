@@ -161,7 +161,7 @@ confounded with token age. Its solution is to normalise each token's
 accumulated attention by the number of queries that could have attended to
 it. We reuse that normalisation, under the name \emph{exposure
 normalisation}, purely as a measurement control in
-Section~\ref{sec:results:bias}, and we claim no novelty for it; the
+Appendix~\ref{sec:results:bias}, and we claim no novelty for it; the
 contribution is ZipCache's. Su et al.~\cite{su2025outlier} pursue the same
 salience-driven idea from the opposite direction, tracing the outlier tokens
 that make a group expensive to quantize.
@@ -236,7 +236,7 @@ seemingly meaningless separator tokens (i.e., punctuations) contribute
 disproportionately to attention scores compared to semantically meaningful
 tokens'', which is precisely the per-token bias claim. Two independent prior
 works therefore report the effect, and we do not reproduce it on Phi-3-mini
-(Section~\ref{sec:results:bias}). We are careful about how we read that.
+(Appendix~\ref{sec:results:bias}). We are careful about how we read that.
 It would be convenient to call the effect model-dependent, but the
 antecedent work reports its key over-retention replicating on all four
 families it tests, Phi-3 and Qwen among them, and argues from a base-model
@@ -244,7 +244,7 @@ measurement that it precedes instruction tuning. Phi-3-mini is thus a model
 on which it reports the effect and we do not, which makes this a
 disagreement rather than a demonstration of model dependence. Our prompts,
 our context length and our role taxonomy all differ from theirs, and
-Section~\ref{sec:results:bias} says what we can and cannot conclude from
+Appendix~\ref{sec:results:bias} says what we can and cannot conclude from
 that.
 
 Mandal~\cite{mandal2026adaptive} is the direct antecedent of this work and
@@ -313,7 +313,7 @@ compared against reservation under a fixed score, which is the comparison
 we run. \emph{A second model}: the diagnosis is a claim about a particular
 model's attention distribution and need not transfer, and on that point our
 findings diverge from the antecedent's in a way we report rather than
-smooth over (Section~\ref{sec:results:bias}).
+smooth over (Appendix~\ref{sec:results:bias}).
 
 Two further differences are forced rather than chosen, and we record them so
 the comparison is not read as exact. We collapse its six roles onto three,

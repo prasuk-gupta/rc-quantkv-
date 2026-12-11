@@ -161,7 +161,7 @@ not our contribution. It matters here because the raw ratio in
 (\ref{eq:score}) conflates a role's intrinsic salience with the positional
 distribution of that role, and the uncontrolled ratio can overstate a role
 effect by a factor of three or more
-(Section~\ref{sec:results:bias}). Arms that apply (\ref{eq:exposure}) at
+(Appendix~\ref{sec:results:bias}). Arms that apply (\ref{eq:exposure}) at
 eviction time are suffixed +en.
 
 \subsubsection{The role probe}
@@ -387,7 +387,7 @@ that requirement. This is a real limitation of all score-based eviction, not
 an artefact of our harness: a deployed system would need the scores to be
 produced by a kernel that computes them cheaply alongside the fused
 attention. One qualification, developed in
-Section~\ref{sec:results:longctx}: the requirement binds on policies that
+Appendix~\ref{sec:results:longctx}: the requirement binds on policies that
 need a full column sum over $A$, but a policy that scores only from an
 end-of-prompt window reads a handful of query rows, and those can be
 recomputed from the cached post-rotary keys at linear cost on top of a
@@ -397,7 +397,7 @@ unaffected by it. Qwen2.5-0.5B-Instruct~\cite{qwen2024qwen25}
 served as a CPU pilot for pipeline validation only, the probe training
 loop, the apportionment arithmetic and the quantizer were all debugged
 against it, and we report its attention-bias measurement in
-Section~\ref{sec:results:bias} as a second data point, but no headline
+Appendix~\ref{sec:results:bias} as a second data point, but no headline
 result rests on it.
 
 Prompts are capped at $1{,}800$ tokens. The cap is set by the model, not by
@@ -510,6 +510,6 @@ formats but $0.840$ on the $50$ prompts measured at every precision; the
 latter is the only figure against which a quantized cell may legitimately
 be compared. All paired comparisons in this paper are therefore computed on
 the json+xml set, and every table states its $n$. A separate sweep,
-reported in Section~\ref{sec:results:int4formats}, covers all eight
+reported in Appendix~\ref{sec:results:int4formats}, covers all eight
 formats at both precisions, so the restriction here is one of this sweep
 and not of the quantization evidence as a whole.

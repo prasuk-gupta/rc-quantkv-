@@ -97,7 +97,7 @@ prices eager attention together with full-matrix scoring rather than the
 backend alone, so we state it as a bound rather than as the cost of eager
 attention. That
 requirement is weaker than we first stated, and
-Section~\ref{sec:results:longctx} is where it gives way: a policy that
+Appendix~\ref{sec:results:longctx} is where it gives way: a policy that
 scores only from an end-of-prompt window needs just the last few query rows
 of the matrix, and those can be recomputed from the cached keys at linear
 cost on top of a fused prefill. The relaxation covers SnapKV and both
@@ -130,7 +130,7 @@ is narrower than what we hoped to report. Phi-3 prompts are capped at
 $1{,}800$ tokens by that model's $2{,}047$-position sliding window and the
 Qwen replication runs at $4{,}096$, so the antecedent work's $16{,}384$ was
 unreachable for us until we replaced full-matrix scoring with a windowed
-recomputation. Section~\ref{sec:results:longctx} reports the outcome. Two
+recomputation. Appendix~\ref{sec:results:longctx} reports the outcome. Two
 things in it limit what the long-context evidence can carry. It covers four
 arms rather than eight, because only the window-scored policies survive the
 substitution, and it is Qwen-only at $n=50$ on a single seed, because
@@ -140,7 +140,7 @@ advantage over SnapKV holds at $16{,}384$ tokens, and our prior
 expectation---that it would \emph{grow} with context---is not supported.
 
 The substitution also cost us a clean reading of our own absolute numbers.
-Section~\ref{sec:results:backend} reports that eager attention depresses
+Appendix~\ref{sec:results:backend} reports that eager attention depresses
 Qwen's accuracy by roughly $0.28$ even with the cache intact, which means
 every absolute Qwen figure in this paper is an eager measurement and
 understates the model. We label those numbers rather than restate them, and
@@ -160,7 +160,7 @@ strengthening the Phi-3 claims.
 
 The long-context test that earlier drafts of this paper flagged as the
 single most informative experiment remaining has since been run, and
-Sections~\ref{sec:results:longctx} and~\ref{sec:results:backend} report it.
+Appendices~\ref{sec:results:longctx} and~\ref{sec:results:backend} report it.
 What it leaves open is power rather than feasibility. Three cells there
 turn on $n = 50$ at a single seed: quotas over multipliers at $16{,}384$
 tokens, which reaches $p = 0.0074$ and fails a twelve-test correction; the
@@ -173,7 +173,7 @@ take $n$ to $150$ per cell and roughly halve those standard errors. We
 report them as undetermined rather than as nulls.
 
 A second item is now more interesting than it was. The eager-attention
-deficit of Section~\ref{sec:results:backend} appeared on Qwen2.5-7B and not
+deficit of Appendix~\ref{sec:results:backend} appeared on Qwen2.5-7B and not
 on Phi-3-mini, and those two models differ simultaneously in dtype, context
 length, grouped-query attention and parameter count. Isolating which of
 those matters is a small experiment---a backend comparison on one model
@@ -209,7 +209,7 @@ already trades precision for recall at inference time with no retraining.
 Finally, the method should be tested on prose, where delimiter
 density approaches zero and, by its own logic, it should do nothing at all.
 A policy that quietly helped there would undermine the explanation offered
-in Section~\ref{sec:results:bias}, and confirming that it does not is a
+in Appendix~\ref{sec:results:bias}, and confirming that it does not is a
 cheap and informative check.
 
 Two further directions follow from the structure of the problem rather than

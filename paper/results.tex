@@ -179,8 +179,15 @@ the ordering, retaining $18.8\%$ of delimiters and $60.0\%$ of values for a
 ratio of $0.321$: a factor of $4.4$ swing in what the same number of
 slots is spent on. This inversion is the single clearest piece of evidence
 for the budget-share account developed in
-Section~\ref{sec:results:bias}, and it is produced by construction rather
-than discovered.
+Appendix~\ref{sec:results:bias}, and it is produced by construction rather
+than discovered. That account is not the one we inherited.
+The per-token attention bias toward structural tokens that the antecedent
+work reports does not replicate on our model: it is weak, and it
+\emph{falls} as delimiter density rises while the gain rises. What scales
+with density is the share of the budget that structure consumes, not the
+attention any single structural token receives.
+Appendix~\ref{sec:results:bias} reports that measurement and says what can
+and cannot be concluded from it.
 
 The key-over-value column is the direct replication axis, and it must be
 read against the right baseline. The antecedent work measures \textsc{key}
@@ -212,7 +219,7 @@ our three. What does hold on this model is the weaker
 statement that \emph{delimiters} are over-retained relative to values, 
 $1.329$ for H2O, $1.425$ for SnapKV, $1.194$ for VATP, stable across budgets,
 and it is that ratio, not the key ratio, which the budget-share account
-of Section~\ref{sec:results:bias} predicts and which our quota
+of Appendix~\ref{sec:results:bias} predicts and which our quota
 configuration acts on. The practical consequence is worth stating: the
 $\alpha_{\mathrm{KEY}} = 0$ setting we inherit is justified on this model by
 its effect, not by the diagnosis that originally motivated it.
@@ -590,7 +597,7 @@ reports the pooled result at $n = 600$ per cell.
 
 One caveat on that table is established later and we flag it here rather
 than let a reader meet it as a contradiction. Its accuracies were measured
-under eager attention, which Section~\ref{sec:results:backend} shows
+under eager attention, which Appendix~\ref{sec:results:backend} shows
 depresses Qwen's absolute accuracy by roughly $0.28$ even on an
 uncompressed cache. The full-cache $0.655$ below is therefore an eager
 measurement and not this model's ceiling; the same prompts score $0.960$ on
@@ -637,7 +644,7 @@ baseline. The most likely explanation is not a contradiction but a boundary
 condition: their context is $16{,}384$ tokens and ours is $4{,}096$, and
 their own role-density argument predicts that the policy gain is bounded by
 how much budget the over-attended role occupies.
-Section~\ref{sec:results:longctx} tests that explanation at their own
+Appendix~\ref{sec:results:longctx} tests that explanation at their own
 context length and does not support it: the disagreement persists at
 $16{,}384$ tokens, and context length has no detectable effect on the size
 of our advantage. We claim a corpus-dependent boundary on their negative

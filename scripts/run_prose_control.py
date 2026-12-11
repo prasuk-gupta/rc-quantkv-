@@ -14,8 +14,12 @@ Design points, all fixed in the 2026-12-11 pre-registration:
     cannot fill into the other positive-quota roles, and prose has almost no
     delimiters to reserve, so the quota arm should degenerate toward SnapKV
     rather than fall below it as on Retrieve.KV.
-  * The registered claim is NON-SUPERIORITY: the upper bound of the 95% CI on
-    quota minus snapkv `contains` lies below delta = +0.05.
+  * Budgets 0.5 and 0.7, chosen by the amendment-1 headroom rule: the
+    selection pilot put SnapKV at 0.000 for budget 0.3, where a
+    non-superiority test is vacuous because there is no room for a gain.
+  * The registered claim is NON-SUPERIORITY at delta = +0.05. Amendment 2
+    records that the accuracy form of it is underpowered at this n, so
+    needle retention is the pre-registered secondary that carries it.
 
     ./.venv/Scripts/python.exe scripts/run_prose_control.py [--wait-pid N]
 """
@@ -64,7 +68,7 @@ def main():
            "--formats", "prose", "--n-per-format", str(N),
            "--target-tokens", "1024",
            "--arms", "full,snapkv,rc_quota:paper_no_key",
-           "--budgets", "0.2,0.3", "--quants", "fp",
+           "--budgets", "0.5,0.7", "--quants", "fp",
            "--role-source", "oracle", "--seed", str(SEED), "--out", OUT]
     t0 = time.time()
     r = subprocess.run(cmd, cwd=HERE)
