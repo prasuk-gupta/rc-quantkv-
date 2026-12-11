@@ -209,10 +209,13 @@ on every model. What remains open is the gap between models rather than the
 viability of the approach: the Phi-3 probe, at $0.947$ macro F$_1$, still
 does not clear SnapKV once it replaces the oracle, and the span arithmetic
 of Section~\ref{sec:results:probe} points at span-level rather than
-token-level recall as the reason. The decision margin turned out not to be
-the lever there --- accuracy falls monotonically as the margin rises, so the
-plain argmax is already the best operating point of the four we tested, and
-precision is not what the allocator is short of.
+token-level recall as the reason --- and the comparison is pointed, because
+the Qwen probe that succeeds is the weaker classifier of the two
+($0.875$ macro F$_1$ against $0.947$), so raising token-level accuracy is
+not the fix. On Qwen2.5-0.5B, the only model where we swept it, the decision
+margin was not the lever either: accuracy falls monotonically as the margin
+rises, so the plain argmax was already the best of the four operating points
+tested, and precision is not what the allocator is short of.
 
 The prose control is now run rather than proposed
 (Section~\ref{sec:results:prose}). At a delimiter density of $0.065$ with no

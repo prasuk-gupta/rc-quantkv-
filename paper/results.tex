@@ -376,8 +376,13 @@ was registered in advance as the metric that carries the non-superiority
 claim, and it is reported as a retention result and never as an end-to-end
 one. Both are reported whatever they show.
 
-Table~\ref{tab:prose} reports the control, and the mechanism's prediction
-holds. Both budgets clear the headroom rule, SnapKV answering $0.120$ of the
+Table~\ref{tab:prose} reports the control, which was run on
+Qwen2.5-0.5B-Instruct with oracle roles. On that model's own tokenizer prose
+has a delimiter density of $0.072$ and no \textsc{key} tokens, against
+$0.090$ for csv; the Phi-3 figures quoted above are the calibration against
+the published table, not the densities of the sample evaluated here. The
+mechanism's prediction holds. Both budgets clear the headroom rule, SnapKV
+answering $0.120$ of the
 questions at a $50\%$ budget and $0.310$ at $70\%$ against $0.400$ for the
 full cache, so neither cell is a floor against which non-superiority would
 pass automatically. On all four comparisons the upper confidence bound falls
@@ -385,22 +390,27 @@ below $+0.05$ and the registered claim is supported. The point estimates sit
 slightly below zero rather than at it: $-0.030$ and $-0.020$ on accuracy, and
 $-0.042$ and $-0.019$ on retention, where the intervals exclude zero.
 
-That small negative is the honest reading, and it is not a null. Reserving
-budget by role cannot help when there is no role structure to exploit, and it
-is not free: prose still carries a $0.065$ delimiter share, so the allocator
-spends a sliver of the budget ranking delimiters within their own role
-instead of against the rest of the prompt, which is strictly worse than one
-global attention ranking. The arm does not collapse exactly onto SnapKV
-because the redistribution in Algorithm~\ref{alg:quota} returns unfilled
-slots to other positive-quota roles but still honours the delimiter quota
-first. So at near-zero density the method costs about two to four points of
-retention and buys nothing, which is what a budget-share account predicts and
-what a per-token attention-bias account does not: a policy that still helped
-here would have undermined the explanation we give in
-Appendix~\ref{sec:results:bias}. Taken with the dose-response across the
-eight structured formats, this fixes the low end of that relationship with a
-measured point rather than an assumption, which the earlier draft could not
-do.
+That small negative is the honest reading, it is not a null, and the cause is
+measurable rather than inferred. Prose still carries a $0.072$ delimiter
+share, and the allocator honours that quota: its ratio of delimiter to value
+retention is $2.35$ at a $50\%$ budget and $1.53$ at $70\%$, where SnapKV is
+essentially neutral at $1.02$ and $1.03$. So the arm spends budget protecting
+punctuation that no question asks about, and value retention pays for it.
+The arm does not collapse exactly onto SnapKV because the redistribution in
+Algorithm~\ref{alg:quota} returns unfilled slots to other positive-quota
+roles but still honours the delimiter quota first. The size of the penalty
+follows the size of that distortion --- $-0.042$ retention where the ratio is
+$2.35$, $-0.019$ where it is $1.53$ --- which is the same budget-share
+accounting that produces the gain on structured formats, running in reverse
+because here the reserved role is the useless one. So at near-zero density the method costs about two to four points of
+retention and buys nothing. We should be careful about how much this
+discriminates between explanations: with a $7\%$ delimiter share and no keys
+there is very little for any account to predict, so the result is
+\emph{consistent with} the budget-share story rather than a test that
+separates it from a per-token bias story. What it does do is close off the
+alternative in one direction, since a policy that still helped here would
+have undermined the explanation we give in
+Appendix~\ref{sec:results:bias}.
 
 \input{tab_prose}
 
@@ -657,12 +667,15 @@ reported above rather than merely a correlate of it.
 
 We therefore report the operating range instead of a single tuned number.
 Margin $1.5$ is the best-labelled point and $3.0$ the safest, and no value
-in between is good at both. What we have not measured is the end of the
-chain the professor asked about: whether moving along this range changes
-downstream answer accuracy. That requires the full eviction evaluation
-re-run at several margins with probe labels, which we have not done, so the
-link from \textsc{value} recall to accuracy remains argued rather than
-shown.
+in between is good at both. Whether moving along this range changes
+downstream answer accuracy requires the full eviction evaluation re-run at
+several margins with probe labels. We have since done that, but on
+Qwen2.5-0.5B rather than on this model:
+Section~\ref{sec:results:probemargin} reports it, and there accuracy falls
+as the margin rises, so the trade-off this subsection describes does not pay
+off downstream. For Phi-3 specifically the link from \textsc{value} recall
+to accuracy remains argued rather than shown, because the sweep was not
+re-run here.
 
 
 \subsection{The deployable probe, end to end}
@@ -730,13 +743,26 @@ therefore an end-to-end one, on answer accuracy, from the probe that can
 actually be deployed, and not only the needle-retention improvement reported
 earlier or the oracle ceiling above.
 
-Two limits belong with it. The held-out set and the oracle reference are
-different samples, so we do not report the probe's result as a fraction of
-the oracle ceiling. And this is Qwen2.5-0.5B: our Phi-3 probe, at $0.947$
-macro F$_1$, did not clear SnapKV when it replaced the oracle, and that
-result stands unchanged in Section~\ref{sec:results:probe}. What the
-registered test establishes is that a learned probe can carry the method on
-at least one model, which is the claim the earlier draft could not make.
+The probe used here is the Qwen2.5-0.5B one: $2{,}691$ parameters, a linear
+read-off of layer 1 with hidden size $896$, at $0.875$ macro F$_1$ on its own
+validation split (delimiter $1.000$, key $0.830$, value $0.794$). The
+held-out set covers json and xml, $50$ documents each.
+
+Two limits belong with it, and one of them is instructive. The held-out set
+and the oracle reference are different samples, so we do not report the
+probe's result as a fraction of the oracle ceiling. And this is
+Qwen2.5-0.5B: our Phi-3 probe did not clear SnapKV when it replaced the
+oracle, and that result stands unchanged in
+Section~\ref{sec:results:probe}. The instructive part is the direction of
+that difference. The probe that succeeds end to end is the \emph{weaker}
+classifier, $0.875$ macro F$_1$ against the Phi-3 probe's $0.947$, so
+classifier quality is not what decides whether the allocator survives the
+substitution. Section~\ref{sec:results:probe} argues the binding quantity is
+span-level recall on values rather than token-level accuracy, and these two
+models' probes differ in exactly that way. We therefore state the positive
+result as what it is --- a learned probe carries the method on one of the two
+models we tried --- and not as evidence that a sufficiently good probe will
+always do so.
 
 \input{tab_probemargin}
 
