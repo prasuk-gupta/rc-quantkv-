@@ -131,4 +131,19 @@ inference efficiency, structured data, linear probing
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
+% Supplementary Material. Placed AFTER the references so the main
+% manuscript ends there; kept in this compile so every ef resolves
+% and the main.aux-driven tooling keeps working.
+\clearpage
+\appendix
+\section*{Supplementary Material}
+\addcontentsline{toc}{section}{Supplementary Material}
+
+oindent The measurements below support the results but carry none of
+the claims in the abstract. They are retained in full, with the same
+labels, so that every cross-reference in the main text resolves.
+\medskip
+
+\input{appendix}
+
 \end{document}
