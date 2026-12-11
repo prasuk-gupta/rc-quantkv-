@@ -809,3 +809,37 @@ Amendment, fixed now:
    particular delta remains +0.05 and the prose density figures
    (0.072 delimiter, 0.000 key) were measured and committed before this
    amendment.
+
+### 2026-12-11 PRE-REGISTRATION, AMENDMENT 2 (power; written before the prose run)
+
+This amendment records arithmetic, not data. No prose result beyond the
+budget-selection pilot existed when it was committed.
+
+Power of the registered test. The item-3 claim is non-superiority at
+delta = +0.05 on paired `contains`. With a binary paired outcome that is
+mostly ties, the standard deviation of the per-sample difference is about
+0.55 (roughly 70% ties with the remainder split between wins and losses).
+The upper bound of a 95% CI centred on zero is then 1.96 * 0.55 / sqrt(n).
+Reaching an upper bound below +0.05 requires n of about 465 documents per
+budget. At 52 s per document on CPU that is over six hours for one budget,
+which is not available before submission, and n = 100 leaves an upper bound
+near +0.11.
+
+The registered accuracy test is therefore UNDERPOWERED BY CONSTRUCTION, and
+this was knowable before the run. It is reported anyway, with its CI and an
+explicit statement that it cannot establish non-superiority at this n. A
+non-significant accuracy difference will NOT be described as showing that
+the benefit disappears.
+
+Pre-registered secondary, decided now. Needle retention is continuous on
+[0, 1] rather than binary, so its paired differences have a far smaller
+variance and a usefully tight CI at n = 100. The non-superiority claim is
+therefore evaluated on needle retention as the pre-registered secondary
+metric, at the same delta = +0.05, and is reported as a retention result and
+never as an end-to-end accuracy result. Both metrics are reported whatever
+they show.
+
+Budgets, from the pilot of amendment 2 clause 2: SnapKV scored 0.000 at
+budget 0.3 (floored, excluded by the headroom rule), 0.250 at 0.5 and 0.750
+at 0.7. Budgets 0.5 and 0.7 are therefore evaluated, and 0.3 is excluded
+with the pilot number given as the reason.
