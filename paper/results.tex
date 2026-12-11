@@ -376,7 +376,32 @@ was registered in advance as the metric that carries the non-superiority
 claim, and it is reported as a retention result and never as an end-to-end
 one. Both are reported whatever they show.
 
-%% RESULTS PARAGRAPH --- written only after artifacts/r3_prose.jsonl exists.
+Table~\ref{tab:prose} reports the control, and the mechanism's prediction
+holds. Both budgets clear the headroom rule, SnapKV answering $0.120$ of the
+questions at a $50\%$ budget and $0.310$ at $70\%$ against $0.400$ for the
+full cache, so neither cell is a floor against which non-superiority would
+pass automatically. On all four comparisons the upper confidence bound falls
+below $+0.05$ and the registered claim is supported. The point estimates sit
+slightly below zero rather than at it: $-0.030$ and $-0.020$ on accuracy, and
+$-0.042$ and $-0.019$ on retention, where the intervals exclude zero.
+
+That small negative is the honest reading, and it is not a null. Reserving
+budget by role cannot help when there is no role structure to exploit, and it
+is not free: prose still carries a $0.065$ delimiter share, so the allocator
+spends a sliver of the budget ranking delimiters within their own role
+instead of against the rest of the prompt, which is strictly worse than one
+global attention ranking. The arm does not collapse exactly onto SnapKV
+because the redistribution in Algorithm~\ref{alg:quota} returns unfilled
+slots to other positive-quota roles but still honours the delimiter quota
+first. So at near-zero density the method costs about two to four points of
+retention and buys nothing, which is what a budget-share account predicts and
+what a per-token attention-bias account does not: a policy that still helped
+here would have undermined the explanation we give in
+Appendix~\ref{sec:results:bias}. Taken with the dose-response across the
+eight structured formats, this fixes the low end of that relationship with a
+measured point rather than an assumption, which the earlier draft could not
+do.
+
 \input{tab_prose}
 
 \subsection{Validation on a public benchmark}
@@ -687,6 +712,31 @@ classifier is not by itself evidence of a deployable policy.
 
 Table~\ref{tab:probemargin} reports the sweep, the frozen margin and the
 held-out test.
+
+The test passes. On validation the gap falls monotonically as the margin
+rises, from $+0.375$ at $m = 0$ to $+0.062$ at $m = 3$, so the selection rule
+freezes $m = 0$: protecting fewer tokens on stronger evidence helps nothing
+here, and the teacher-forced loss on the gold answer rises with the margin as
+well. On that same validation sample the oracle gap is $+0.406$, so the
+predicted roles give up little against the labels they approximate. The
+frozen margin was then run once on the held-out set. At the pre-registered
+$30\%$ budget, SnapKV answers $0.090$ of the questions and the quota
+allocator answers $0.310$, a paired difference of $+0.220$ with a $95\%$
+confidence interval of $[+0.121, +0.319]$; of the $100$ pairs, $26$ favour the
+allocator, $4$ favour SnapKV and $70$ tie, giving an exact two-sided sign-test
+$p = 5.9 \times 10^{-5}$. The secondary $20\%$ budget agrees and is cleaner
+still, $0.020$ against $0.230$, with $21$ wins and no losses. The advantage is
+therefore an end-to-end one, on answer accuracy, from the probe that can
+actually be deployed, and not only the needle-retention improvement reported
+earlier or the oracle ceiling above.
+
+Two limits belong with it. The held-out set and the oracle reference are
+different samples, so we do not report the probe's result as a fraction of
+the oracle ceiling. And this is Qwen2.5-0.5B: our Phi-3 probe, at $0.947$
+macro F$_1$, did not clear SnapKV when it replaced the oracle, and that
+result stands unchanged in Section~\ref{sec:results:probe}. What the
+registered test establishes is that a learned probe can carry the method on
+at least one model, which is the claim the earlier draft could not make.
 
 \input{tab_probemargin}
 

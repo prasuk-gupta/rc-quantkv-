@@ -200,17 +200,25 @@ which is where the claim makes its strongest prediction and where independent
 evidence is still missing. Constructing one, or finding one, is the most
 direct way to close the remaining gap.
 
-Improving the probe is the highest-leverage change available,
-because the allocator is already shown to work given labels. The span
-arithmetic of Section~\ref{sec:results:probe} suggests the target should be
-span-level rather than token-level recall, and the existing decision margin
-already trades precision for recall at inference time with no retraining.
+Improving the probe remains the highest-leverage change, but it is no
+longer a precondition. Section~\ref{sec:results:probemargin} runs the
+deployable probe end to end on Qwen2.5-0.5B and it clears SnapKV on answer
+accuracy by $0.220$ at a $30\%$ budget on held-out data
+($p = 5.9 \times 10^{-5}$), so the method does not depend on oracle labels
+on every model. What remains open is the gap between models rather than the
+viability of the approach: the Phi-3 probe, at $0.947$ macro F$_1$, still
+does not clear SnapKV once it replaces the oracle, and the span arithmetic
+of Section~\ref{sec:results:probe} points at span-level rather than
+token-level recall as the reason. The decision margin turned out not to be
+the lever there --- accuracy falls monotonically as the margin rises, so the
+plain argmax is already the best operating point of the four we tested, and
+precision is not what the allocator is short of.
 
-Finally, the method should be tested on prose, where delimiter
-density approaches zero and, by its own logic, it should do nothing at all.
-A policy that quietly helped there would undermine the explanation offered
-in Appendix~\ref{sec:results:bias}, and confirming that it does not is a
-cheap and informative check.
+The prose control is now run rather than proposed
+(Section~\ref{sec:results:prose}). At a delimiter density of $0.065$ with no
+\textsc{key} tokens, the role-aware arm does not beat SnapKV and in fact
+costs two to four points of needle retention, which is what a budget-share
+account predicts and a per-token attention-bias account does not.
 
 Two further directions follow from the structure of the problem rather than
 from our results. Role quotas allocate along a semantic axis while

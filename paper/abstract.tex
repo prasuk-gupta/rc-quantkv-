@@ -17,7 +17,13 @@ questions than SnapKV at a $30\%$ budget and $0.440 \pm 0.160$ more than
 composes with 4-bit storage at a $20\%$ budget for $13.1\times$ compression
 with no measurable accuracy cost (though at a $30\%$ budget 4-bit storage
 does cost $0.080 \pm 0.076$). The advantage tracks delimiter density across eight formats
-($r = 0.72$) and disappears on the least structured one. The separation replicates on a second model: over $15{,}600$ further
+($r = 0.72$), and a prose control at density $0.065$ with no \textsc{key}
+tokens confirms the low end: there the method does not beat SnapKV and costs
+two to four points of needle retention, as a budget-share account predicts.
+With roles supplied by the probe rather than an oracle, the allocator still
+answers $0.220$ more questions than SnapKV at a $30\%$ budget on held-out
+data ($p = 5.9 \times 10^{-5}$) on Qwen2.5-0.5B, at a decision margin
+selected on a disjoint validation set. The separation replicates on a second model: over $15{,}600$ further
 evaluations on Qwen2.5-7B-Instruct across three prompt seeds ($n = 600$
 per cell), reservation beats SnapKV in every budget--precision cell, and at
 a $5\%$ budget ($19.95\times$ compression) it wins on $73$ prompts and

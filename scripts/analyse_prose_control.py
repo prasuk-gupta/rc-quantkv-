@@ -149,7 +149,9 @@ def build():
         "%% Densities from the %s tokenizer.\n" % tok_name
         + "%% Full cache answers %.3f of questions on prose.\n" % full_acc
         + "%% Verify: python scripts/analyse_prose_control.py --check\n"
-        + B + "begin{table}[t]\n"
+        # table* (full width): seven columns overflow a single column by
+        # about 44pt, which LaTeX reports as an overfull hbox.
+        + B + "begin{table*}[t]\n"
         + B + "caption{" + cap + "}\n"
         + B + "label{tab:prose}\n"
         + B + "centering\n" + B + "footnotesize\n"
@@ -160,7 +162,7 @@ def build():
         + "Budget & $n$ & SnapKV & Quota & Diff. & 95\\%% CI & "
           "Upper $<+%.2f$ " % DELTA + B + B + "\n"
         + "\n".join(lines) + "\n"
-        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table}\n"
+        + B + "bottomrule\n" + B + "end{tabular}\n" + B + "end{table*}\n"
     )
     return tex, verdicts, full_acc, pr_d, csv_d
 

@@ -1,0 +1,48 @@
+{
+ "rule": "max contains gap at budget 0.3; tie -> lower quota answer_nll; tie -> smaller margin",
+ "primary_budget": 0.3,
+ "margins": [
+  0.0,
+  1.0,
+  2.0,
+  3.0
+ ],
+ "validation_seed": 20261211,
+ "validation_n_per_format": 16,
+ "oracle_gap": 0.40625,
+ "validation": [
+  {
+   "margin": 0.0,
+   "quota": 0.4375,
+   "snapkv": 0.0625,
+   "gap": 0.375,
+   "quota_nll": 0.9294865456212271,
+   "n": 32
+  },
+  {
+   "margin": 1.0,
+   "quota": 0.40625,
+   "snapkv": 0.0625,
+   "gap": 0.34375,
+   "quota_nll": 1.6445363679803773,
+   "n": 32
+  },
+  {
+   "margin": 2.0,
+   "quota": 0.1875,
+   "snapkv": 0.0625,
+   "gap": 0.125,
+   "quota_nll": 2.359661519959071,
+   "n": 32
+  },
+  {
+   "margin": 3.0,
+   "quota": 0.125,
+   "snapkv": 0.0625,
+   "gap": 0.0625,
+   "quota_nll": 2.4349567888997647,
+   "n": 32
+  }
+ ],
+ "frozen_margin": 0.0
+}
