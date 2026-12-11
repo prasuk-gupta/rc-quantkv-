@@ -319,9 +319,65 @@ sentence\_kv is a low-density \emph{structured} control, not prose: it still
 carries delimiters at $0.150$ of its tokens, which is why a residual gain
 there is consistent with the mechanism rather than evidence against it. A
 genuine zero-markup set, where the predicted gain is exactly nothing, is the
-control that would settle it and we have not run one. Until then the
-dose-response is supported over the range we can measure and the intercept
-is not established.
+control that would settle it. The next subsection runs one.
+
+
+\subsection{A prose control with no \textsc{key} tokens}
+\label{sec:results:prose}
+
+The control above is low-density but still structured. This one removes the
+markup altogether. Records are rendered as English sentences drawn from a
+rotating set of frames, with no per-record connector and no punctuation
+beyond the full stops that end clauses, so that the only tokens carrying the
+\textsc{delimiter} label are sentence whitespace and those full stops. Field
+names appear as ordinary words inside the sentence and are labelled
+\textsc{value}, because in prose a field name is not a lookup key: nothing in
+the surface form marks it as addressable. The needle question is unchanged,
+so the task is the same retrieval task posed over the same cells.
+
+Density was measured before any arm was compared, which matters because the
+control's position on the dose-response axis must not be chosen after seeing
+the outcome. Measured with the same offset-majority rule used for probe
+training, and with the tokenizer of Table~\ref{tab:lowdensity}, prose carries
+\textsc{delimiter} on $0.065$ of its tokens against $0.123$ for csv and
+$0.145$ for sentence\_kv. The same procedure returns $0.123$, $0.145$ and
+$0.403$ for csv, sentence\_kv and json, within $0.006$ of the densities
+reported in Table~\ref{tab:lowdensity}, which calibrates the measurement
+against the published sweep rather than asking the reader to take it on
+trust.
+
+The decisive property is not the delimiter density, which is only modestly
+below csv, but the second column: prose contains
+\emph{no} \textsc{key} tokens at all, against $0.051$ for csv. This closes a
+confound that the structured controls cannot. Our quota configuration sets
+$\alpha_{\mathrm{KEY}} = 0$, so on any format with key tokens part of its
+effect is suppression of a role that exists; on prose there is no such role
+to suppress, and the delimiter quota has almost nothing to reserve. The
+allocator redistributes a quota a role cannot fill to the remaining
+positive-quota roles, so the prediction is specific: the arm should
+\emph{degenerate toward} SnapKV rather than fall below it as it does on
+Retrieve.KV.
+
+Three decisions were fixed in writing before the run, and the record is in
+the repository. First, the claim is non-superiority at a margin of
+$\delta = +0.05$: a difference that merely fails to reach significance does
+not show that a benefit has gone, which is precisely the gap we conceded
+above. Second, a budget counts only if SnapKV scores between $0.10$ and
+$0.90$, because against a floored baseline there is no room for a gain and
+the test passes for free; a selection pilot on a held-apart seed put SnapKV
+at $0.000$ for a $30\%$ budget, which is therefore excluded, and budgets of
+$50\%$ and $70\%$ are used. Third, the accuracy form of the test is
+\emph{underpowered by construction} and we said so before running it: a
+paired binary outcome that is mostly ties has a per-sample standard
+deviation near $0.55$, so an upper bound below $+0.05$ needs on the order of
+$465$ documents per budget, where we can afford $100$. Needle retention is
+continuous and therefore far better conditioned at this sample size, so it
+was registered in advance as the metric that carries the non-superiority
+claim, and it is reported as a retention result and never as an end-to-end
+one. Both are reported whatever they show.
+
+%% RESULTS PARAGRAPH --- written only after artifacts/r3_prose.jsonl exists.
+\input{tab_prose}
 
 \subsection{Validation on a public benchmark}
 \label{sec:results:retrievekv}
