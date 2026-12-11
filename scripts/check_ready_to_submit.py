@@ -92,7 +92,21 @@ def main():
         if all(w not in txt for w in STRAY):
             print("  ok    no stray control words")
 
-    print("4. generated tables match their artifacts")
+    print("4. the mail draft")
+    md = os.path.join(HERE, "docs", "mail_draft_to_professor.md")
+    if not os.path.exists(md):
+        fail("docs/mail_draft_to_professor.md missing -- run make_mail_draft.py",
+             problems)
+    else:
+        body = io.open(md, encoding="utf8", errors="replace").read()
+        left = re.findall(r"\{[A-Za-z0-9_:][^}]*\}", body)
+        if left:
+            fail("mail draft has %d unfilled slot(s): %s"
+                 % (len(left), ", ".join(sorted(set(left)))), problems)
+        else:
+            print("  ok    no unfilled slots")
+
+    print("5. generated tables match their artifacts")
     for c in CHECKERS:
         p = os.path.join(HERE, c)
         if not os.path.exists(p):
