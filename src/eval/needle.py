@@ -438,6 +438,9 @@ class EvalConfig:
     quants: list[str] = field(default_factory=lambda: ["fp"])
     role_source: str = "oracle"
     probe: str | None = None
+    # Added to the VALUE logit before the argmax when role_source="probe".
+    # 0.0 reproduces the plain argmax exactly, so old probe runs are unchanged.
+    value_margin: float = 0.0
     policy_variants: str = DEFAULT_VARIANTS_PATH
     sink_tokens: int = 4
     recent_window: int = 32
@@ -553,7 +556,8 @@ def _logits_kwargs(model) -> dict:
 
 
 @torch.no_grad()
-def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "oracle", probe=None) -> PrefillState:
+def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "oracle", probe=None,
+            value_margin: float = 0.0) -> PrefillState:
     """Prefill all prompt tokens but the last, recording attention (and probe hidden)."""
     if role_source not in ROLE_SOURCES:
         raise ValueError(f"role_source must be one of {ROLE_SOURCES}, got {role_source!r}")
@@ -609,7 +613,8 @@ def prefill(model, bundle: PromptBundle, cfg: EvalConfig, role_source: str = "or
     probe_seconds = None
     if role_source == "probe":
         timer.start()
-        roles = probe.classify(hidden).reshape(-1).long().cpu()
+        # classify_protected with margin 0.0 is argmax, i.e. exactly classify().
+        roles = probe.classify_protected(hidden, value_margin=value_margin).reshape(-1).long().cpu()
         probe_seconds = timer.stop()
         if roles.numel() != n_cached:
             raise ValueError(f"probe returned {roles.numel()} roles for {n_cached} cached tokens")
@@ -743,13 +748,23 @@ def budget_key(budget: int | float) -> float | int:
     return int(budget) if isinstance(budget, int) and not isinstance(budget, bool) else round(float(budget), 6)
 
 
-def row_key(sample_id: str, arm: str, budget: int | float, quant: str, role_source: str) -> tuple:
-    return (str(sample_id), str(arm), budget_key(budget), str(quant), str(role_source))
+def row_key(sample_id: str, arm: str, budget: int | float, quant: str, role_source: str,
+            value_margin: float = 0.0) -> tuple:
+    """Identity of one evaluated cell.
+
+    ``value_margin`` is part of the key: the same sample under two probe
+    margins is two different measurements, and without it they collide in
+    resume and in aggregate.py. It defaults to 0.0 so that rows written before
+    the margin existed keep exactly the key they had.
+    """
+    return (str(sample_id), str(arm), budget_key(budget), str(quant), str(role_source),
+            float(value_margin))
 
 
 def _row_key_from_row(row: dict) -> tuple | None:
     try:
-        return row_key(row["sample_id"], row["arm"], row["budget"], row["quant"], row["role_source"])
+        return row_key(row["sample_id"], row["arm"], row["budget"], row["quant"],
+                       row["role_source"], row.get("value_margin", 0.0))
     except KeyError:
         return None
 
@@ -886,7 +901,8 @@ def evaluate_sample(
     for q in quants:
         for arm in arm_objs:
             for b in ([1.0] if arm.method == "full" else budgets):
-                if skip_keys and row_key(bundle.sample_id, arm.name, b, q, role_source) in skip_keys:
+                if skip_keys and row_key(bundle.sample_id, arm.name, b, q, role_source,
+                                         getattr(cfg, "value_margin", 0.0)) in skip_keys:
                     continue
                 combos.append((arm, b, q))
     if not combos:
@@ -906,7 +922,8 @@ def evaluate_sample(
     # Item 7 of Review 2. Clear the peak counter so the eager-prefill peak is
     # attributed to the prefill and not to whichever arm happens to run first.
     peak_gpu_memory_mb(reset=True)
-    state = prefill(model, bundle, cfg, role_source=role_source, probe=probe)
+    state = prefill(model, bundle, cfg, role_source=role_source, probe=probe,
+                    value_margin=getattr(cfg, "value_margin", 0.0))
     prefill_peak_mb = peak_gpu_memory_mb(reset=True) or None
     timer = ThroughputTimer(device=device.type)
     rows: list[dict] = []
@@ -947,6 +964,7 @@ def evaluate_sample(
                 "budget": budget_key(budget),
                 "quant": q,
                 "role_source": role_source,
+                "value_margin": float(getattr(cfg, "value_margin", 0.0)),
                 "model": model_name,
                 "seed": bundle.seed,
                 "delimiter_token_fraction": bundle.delimiter_token_fraction,
@@ -1059,11 +1077,13 @@ def summarize_rows(rows: Sequence[dict]) -> list[dict]:
     """Mean metrics per (quant, arm, budget, role_source), in first-seen arm order."""
     groups: dict[tuple, list[dict]] = {}
     for r in rows:
-        groups.setdefault((r["quant"], r["arm"], r["budget"], r["role_source"]), []).append(r)
+        groups.setdefault((r["quant"], r["arm"], r["budget"], r["role_source"],
+                           r.get("value_margin", 0.0)), []).append(r)
     arm_order = {a: i for i, a in enumerate(dict.fromkeys(r["arm"] for r in rows))}
     out = []
-    for (q, arm, b, rs), rs_rows in sorted(groups.items(), key=lambda kv: (kv[0][0], arm_order[kv[0][1]], kv[0][2])):
-        entry = {"quant": q, "arm": arm, "budget": b, "role_source": rs, "n": len(rs_rows)}
+    for (q, arm, b, rs, vm), rs_rows in sorted(groups.items(), key=lambda kv: (kv[0][0], arm_order[kv[0][1]], kv[0][2], kv[0][4])):
+        entry = {"quant": q, "arm": arm, "budget": b, "role_source": rs,
+                 "value_margin": vm, "n": len(rs_rows)}
         entry.update({m: _mean(r.get(m) for r in rs_rows) for m in SUMMARY_METRICS})
         out.append(entry)
     return out

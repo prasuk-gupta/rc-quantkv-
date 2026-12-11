@@ -702,3 +702,76 @@ disambiguating tokens can be made to look arbitrarily good on it. What stops
 this in our own experiments is the role DEFINITION, which is a modelling
 assumption and not something the metric enforces. This is now stated in
 Section IV-G rather than buried.
+
+---
+
+## 2026-12-11 — PRE-REGISTRATION: deployable probe, margin selection, prose control
+
+Written and committed BEFORE any of the runs below existed. Reviewer round 3
+asked for (1) a statistically significant end-to-end probe advantage, (2) the
+downstream sweep over probe margins with the operating point chosen on
+validation and then tested on held-out data, (3) a genuine near-zero-structure
+prose control, (4) a further public benchmark if feasible.
+
+### Fixed now, from data that already exists
+
+Model Qwen2.5-0.5B-Instruct on CPU (Phi-3-mini needs ~7.6 GB and does not fit
+this machine, so the probe evidence cannot be extended on Phi-3). Probe
+checkpoint `probe_Qwen2.5-0.5B-Instruct.pt`, macro F1 0.875, VALUE recall
+0.811, trained at the default seed 0. Formats json and xml, chosen from the
+existing oracle sweep, NOT from anything measured below. Target 1024 tokens.
+Arms full, snapkv, rc_quota:paper_no_key. Budgets 0.2 and 0.3; the PRIMARY
+budget is 0.3, where the Qwen oracle gain is +0.267 and significant at n=15.
+
+### The margin grid and the selection rule
+
+Margins {0.0, 1.0, 2.0, 3.0} added to the VALUE logit. 0.0 is the plain argmax
+and reproduces every earlier probe row exactly; this was verified before the
+run, and the margin is now part of row_key so margins cannot collide.
+
+Validation seed 20261211, n=16 per format (32 prompts). SELECTION RULE, fixed
+now: pick the margin with the highest mean `contains` for rc_quota minus
+snapkv at budget 0.3. Tie-break 1: lower rc_quota answer_nll. Tie-break 2: the
+smaller margin. The chosen margin is then FROZEN.
+
+### The held-out test
+
+Held-out seed 20261212, disjoint from the probe's training seed (0), from the
+item-5 span seed (4321) and from the validation seed above. n=50 per format
+(100 prompts).
+
+PRIMARY TEST, one only: rc_quota at the frozen margin versus snapkv, budget
+0.3, metric `contains`, exact two-sided paired sign test over discordant
+pairs, alpha 0.05. No interim looks, no extending n after seeing the result.
+Budget 0.2 and answer_nll are secondary and reported as such.
+
+We state in advance that this may fail. The Phi-3 probe cost most of the
+oracle gain, and the Qwen probe is weaker still (0.875 vs 0.947 macro F1). A
+null result will be reported as a null result.
+
+### Item 3, the prose control
+
+A new renderer with no repeated scaffolding: varied sentence templates, field
+names paraphrased into natural phrases rather than repeated identifiers.
+LABELLING RULE, fixed now and mirroring Mapping D of Section IV-G: a
+paraphrased mention that does not repeat across records is not a schema
+identifier, so prose carries NO key-role tokens. Delimiter and key share will
+be measured with the tokenizer and reported BEFORE the arms are compared.
+
+The prediction is NOT a gain of exactly zero. Retrieve.KV at density 0.060
+returned -0.026 because the quota reserves delimiter slots SnapKV would not
+spend. We therefore register a NON-SUPERIORITY test: the claim is supported if
+the upper bound of the 95% CI on rc_quota minus snapkv `contains` lies below
+delta = +0.05, which is chosen now and is roughly a fifth of the json gain. A
+merely non-significant difference will NOT be reported as the benefit
+disappearing.
+
+If a full-cache pilot on prose scores below 0.10 the task is at the capability
+floor; needle retention then becomes the primary metric, as in Section IV-E.
+
+### Item 4
+
+Dropped for this round and reported as such. Qwen2.5-0.5B scores 0.000 on
+Retrieve.KV with a full cache, so a second public benchmark needs a model this
+machine cannot host. The professor's wording was "if computationally
+feasible". The shortening half of item 4 is done, since it costs no compute.

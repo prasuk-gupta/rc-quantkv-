@@ -63,6 +63,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--quants", default=None, help="comma list of fp,int8,int4,int2")
     ap.add_argument("--role-source", choices=["oracle", "probe"], default=None)
     ap.add_argument("--probe", default=None, help="probe checkpoint (needed with --role-source probe)")
+    ap.add_argument("--value-margin", type=float, default=None,
+                    help="added to the VALUE logit before the argmax (probe only); "
+                         "0.0 is the plain argmax and reproduces earlier probe runs")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--out", default=None, help="results JSONL (default results/eval_<model>.jsonl)")
     ap.add_argument("--device", default=None, help="auto | cpu | cuda | cuda:N | mps")
@@ -92,6 +95,7 @@ def main(argv=None) -> None:
         "budgets": _csv(args.budgets, _budget),
         "quants": _csv(args.quants),
         "role_source": args.role_source,
+        "value_margin": args.value_margin,
         "probe": args.probe,
         "seed": args.seed,
         "device": args.device,
