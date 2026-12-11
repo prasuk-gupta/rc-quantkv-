@@ -775,3 +775,37 @@ Dropped for this round and reported as such. Qwen2.5-0.5B scores 0.000 on
 Retrieve.KV with a full cache, so a second public benchmark needs a model this
 machine cannot host. The professor's wording was "if computationally
 feasible". The shortening half of item 4 is done, since it costs no compute.
+
+### 2026-12-11 PRE-REGISTRATION, AMENDMENT 1 (before any prose data existed)
+
+Reason for the amendment. The one-sample prose smoke returned full cache
+1.000 but SnapKV 0.000 and quota 0.000 at budget 0.3, and the oracle
+reference on json/xml returns SnapKV 0.062 at the same budget. A
+non-superiority claim is vacuous when the baseline sits on the floor: with
+no room for a gain, "upper bound of the 95% CI below +0.05" passes
+automatically and shows nothing. The original registration checked only the
+full cache, which does not catch this.
+
+Amendment, fixed now:
+
+1. HEADROOM RULE. A budget counts toward the item-3 non-superiority claim
+   only if SnapKV mean `contains` on prose falls in [0.10, 0.90]. Outside
+   that range the budget is reported but explicitly labelled uninformative,
+   and carries no claim either way.
+
+2. BUDGET SELECTION BY PILOT. The budgets to evaluate are chosen by a pilot
+   of 4 documents per budget over {0.3, 0.5, 0.7} on seed 77777, which is
+   disjoint from the probe training seed (0), item 5 (4321), the validation
+   seed (20261211), the held-out seed (20261212) and the prose test seed
+   (20261213). The pilot selects budgets only. It contributes no number to
+   any table or claim.
+
+3. If no budget in the pilot satisfies the headroom rule, item 3 is reported
+   as attempted and uninformative on answer accuracy, and the needle
+   retention reading is reported instead, labelled as a retention result and
+   not an end-to-end one.
+
+4. Everything else in the 2026-12-11 registration stands unchanged. In
+   particular delta remains +0.05 and the prose density figures
+   (0.072 delimiter, 0.000 key) were measured and committed before this
+   amendment.
