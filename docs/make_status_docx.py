@@ -48,13 +48,20 @@ def _labels():
 
 
 def _loc(template, labels):
-    """Fill {label} placeholders from main.aux, failing loudly on a typo."""
+    """Fill {label} placeholders from main.aux, failing loudly on a typo.
+
+    Supplementary sections resolve to a bare letter (A..F) because IEEEtran
+    numbers appendices that way, so "Section {x}" would read "Section A" and
+    send the reader to the wrong place. Those are rewritten to "Appendix A".
+    """
     def sub(m):
         key = m.group(1)
         if key not in labels:
             raise SystemExit("no such label in main.aux: " + key)
         return labels[key]
-    return re.sub(r"\{([^}]+)\}", sub, template)
+    out = re.sub(r"\{([^}]+)\}", sub, template)
+    out = re.sub(r"Sections? ([A-F])(?![-\w])", lambda m: "Appendix " + m.group(1), out)
+    return out
 
 
 # ------------------------------------------------------------------ content

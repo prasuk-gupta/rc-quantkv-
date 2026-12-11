@@ -40,13 +40,13 @@ The main additions since the last version:
 - Random eviction is now a quantitative baseline, in Section IV-C,
   Table VI.
 
-- The quota sweep is in Section IV-H, Table XI.
+- The quota sweep is in Section A, Table XVIII.
   Accuracy rises monotonically to the top of the range we swept, so the sweep
   locates no interior optimum; we have reported that rather than retune the
   headline numbers to the best cell.
 
-- INT4 across all eight formats is in Section IV-J,
-  Table XIV. INT4 is effectively free at a 20% budget, but at 30%
+- INT4 across all eight formats is in Section A,
+  Table XIX. INT4 is effectively free at a 20% budget, but at 30%
   the discordant pairs lean against it, which is the cost the abstract already
   reports.
 
@@ -61,7 +61,7 @@ The main additions since the last version:
 
 - Computational overhead - prefill latency, probe latency, allocation time,
   quantization time, decoding throughput and peak memory - is in
-  Section IV-O, Tables XXII, XXIII and XXIV.
+  Section 0e, Tables XXII, XXIII and XXIV.
 
 - Public-benchmark validation is in Section IV-G,
   Table X. We ran InfiniteBench Retrieve.KV on 200 examples,
@@ -84,8 +84,8 @@ The main additions since the last version:
   task at high delimiter density - which is where the claim is strongest - is
   still missing.
 
-- Span-level probe evaluation is in Section IV-K,
-  Table XVIII, covering the VALUE-span recall, span-level F1,
+- Span-level probe evaluation is in Section IV-I,
+  Table XVI, covering the VALUE-span recall, span-level F1,
   complete-answer-span recall and decision-margin sweep you asked for, over
   100 held-out documents. The three measures disagree about where the margin
   belongs, and that disagreement is the point: token-level recall is monotone and
