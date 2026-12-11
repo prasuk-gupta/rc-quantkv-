@@ -218,10 +218,16 @@ rises, so the plain argmax was already the best of the four operating points
 tested, and precision is not what the allocator is short of.
 
 The prose control is now run rather than proposed
-(Section~\ref{sec:results:prose}). At a delimiter density of $0.065$ with no
+(Section~\ref{sec:results:prose}). At a delimiter density of $0.072$ with no
 \textsc{key} tokens, the role-aware arm does not beat SnapKV and in fact
-costs two to four points of needle retention, which is what a budget-share
-account predicts and a per-token attention-bias account does not.
+costs two to four points of needle retention, because it still honours a
+delimiter quota that buys nothing there. Paired with a density-only contrast
+at the same budgets, where structured prompts gain $0.281$ in accuracy and
+prose loses $0.030$, this pins the low end of the dose-response to a measured
+point instead of an assumption. We would not claim it separates the
+budget-share account from a per-token bias account, since at that density
+neither predicts much; what it rules out is the method quietly helping where
+its own logic says it should not.
 
 Two further directions follow from the structure of the problem rather than
 from our results. Role quotas allocate along a semantic axis while

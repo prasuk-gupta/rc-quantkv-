@@ -402,8 +402,9 @@ roles but still honours the delimiter quota first. The size of the penalty
 follows the size of that distortion --- $-0.042$ retention where the ratio is
 $2.35$, $-0.019$ where it is $1.53$ --- which is the same budget-share
 accounting that produces the gain on structured formats, running in reverse
-because here the reserved role is the useless one. So at near-zero density the method costs about two to four points of
-retention and buys nothing. We should be careful about how much this
+because here the reserved role is the useless one.
+
+We should be careful, though, about how much this
 discriminates between explanations: with a $7\%$ delimiter share and no keys
 there is very little for any account to predict, so the result is
 \emph{consistent with} the budget-share story rather than a test that
@@ -412,7 +413,27 @@ alternative in one direction, since a policy that still helped here would
 have undermined the explanation we give in
 Appendix~\ref{sec:results:bias}.
 
+One comparison is still missing from the above, and we ran it rather than
+argue around it. The prose control sits at budgets $0.5$ and $0.7$, while the
+other Qwen2.5-0.5B structured numbers in this paper sit at $0.2$ and $0.3$,
+so reading ``gain on structured, none on prose'' across those two sets would
+confound density with budget: gains shrink as budgets rise whatever the
+density. Table~\ref{tab:matched} therefore repeats json and xml at the prose
+control's own budgets, seed, model and oracle role source, leaving delimiter
+density as the only variable. At a $50\%$ budget the allocator answers
+$0.281$ more questions than SnapKV on structured data, with a confidence
+interval of $[+0.123, +0.440]$, against $-0.030$ on prose; at $70\%$ the
+figures are the same $+0.281$ and $-0.020$. Needle retention behaves the same
+way, $+0.321$ and $+0.194$ on structured data against $-0.042$ and $-0.019$
+on prose. The structured intervals exclude zero and do not overlap the prose
+intervals at either budget. This contrast was not pre-registered and we label
+it exploratory, and its two sides carry different $n$; but it is a
+density-only comparison, and it is what lets us say the effect is absent at
+the low end of the density range rather than merely absent at a budget where
+we happened not to measure structured data.
+
 \input{tab_prose}
+\input{tab_matched}
 
 \subsection{Validation on a public benchmark}
 \label{sec:results:retrievekv}

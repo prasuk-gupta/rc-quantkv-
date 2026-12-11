@@ -23,6 +23,7 @@ PAPER = os.path.join(HERE, "paper")
 CHECKERS = [
     "scripts/analyse_probe_margin.py",
     "scripts/analyse_prose_control.py",
+    "scripts/analyse_matched_contrast.py",
     "scripts/make_item11_table.py",
 ]
 

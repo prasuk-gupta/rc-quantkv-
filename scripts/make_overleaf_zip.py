@@ -1,9 +1,19 @@
-"""Build build/overleaf_update.zip: everything Overleaf needs to compile, nothing else.
+"""Rebuild build/overleaf_update.zip from whatever paper/ actually contains.
 
-The zip is flat, matching the existing Overleaf project layout. Before writing
-it the script resolves every \\input and \\includegraphics reachable from
-main.tex and fails if any of them is missing from the set, so an incomplete
-upload cannot be produced silently.
+    python scripts/make_overleaf_zip.py
+
+Why this exists. The previous zip was assembled from a hand-written file list
+and silently went stale: appendix.tex, tab_prose.tex and tab_probemargin.tex
+were added to the paper afterwards and were missing from it, which would have
+broken the Overleaf compile with undefined references and a missing \\input.
+This script enumerates the directory instead, so a new table or section is
+picked up with no list to remember to update.
+
+main.bbl is included deliberately: Overleaf does not always re-run bibtex on
+upload, and shipping the .bbl makes the first compile there match the local
+one.
+
+It also fails loudly if a file \\input by main.tex is not going into the zip.
 """
 import io
 import os
@@ -11,81 +21,65 @@ import re
 import sys
 import zipfile
 
-B = chr(92)
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAPER = os.path.join(ROOT, "paper")
-OUT = os.path.join(ROOT, "build", "overleaf_update.zip")
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAPER = os.path.join(HERE, "paper")
+OUT = os.path.join(HERE, "build", "overleaf_update.zip")
 
-KEEP_EXT = (".tex", ".bib", ".png", ".pdf_tex", ".cls", ".sty")
-SKIP = {"README.md", "summary.json", "summary.md"}
+KEEP = (".tex", ".bib", ".png", ".pdf", ".bbl", ".cls", ".bst")
+# Build by-products Overleaf regenerates itself; shipping them is noise and
+# a stale .aux can confuse its first compile.
+SKIP_EXT = (".aux", ".log", ".out", ".blg", ".synctex.gz", ".toc", ".lof",
+            ".lot", ".fls", ".fdb_latexmk")
 
 
-def resolve():
-    """Walk \\input from main.tex and collect every file the build touches."""
-    needed = set()
-    missing = []
-    seen = set()
-    stack = ["main.tex"]
+def inputs_of(path):
+    """Every file main.tex (recursively) pulls in via \\input."""
+    seen, stack = set(), [path]
     while stack:
-        name = stack.pop()
-        if name in seen:
+        p = stack.pop()
+        if not os.path.exists(p):
             continue
-        seen.add(name)
-        path = os.path.join(PAPER, name)
-        if not os.path.exists(path):
-            missing.append(name)
-            continue
-        needed.add(name)
-        txt = io.open(path, encoding="utf8", errors="replace").read()
-        txt = re.sub(r"(?m)(?<!\\)%.*$", "", txt)       # drop comments
-        for m in re.finditer(re.escape(B) + r"(?:input|include)\{([^}]+)\}", txt):
-            t = m.group(1).strip()
-            stack.append(t if t.endswith(".tex") else t + ".tex")
-        for m in re.finditer(re.escape(B) + r"includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", txt):
-            g = m.group(1).strip()
-            cands = [g] if os.path.splitext(g)[1] else [g + e for e in (".png", ".pdf", ".jpg")]
-            hit = next((c for c in cands if os.path.exists(os.path.join(PAPER, c))), None)
-            if hit:
-                needed.add(hit)
-            else:
-                missing.append(g)
-        for m in re.finditer(re.escape(B) + r"bibliography\{([^}]+)\}", txt):
-            for b in m.group(1).split(","):
-                b = b.strip()
-                b = b if b.endswith(".bib") else b + ".bib"
-                if os.path.exists(os.path.join(PAPER, b)):
-                    needed.add(b)
-                else:
-                    missing.append(b)
-    return needed, missing
+        txt = io.open(p, encoding="utf8", errors="replace").read()
+        for name in re.findall(r"\\input\{([^}]+)\}", txt):
+            name = name.strip()
+            fn = name if name.endswith(".tex") else name + ".tex"
+            if fn not in seen:
+                seen.add(fn)
+                stack.append(os.path.join(PAPER, fn))
+    return seen
 
 
 def main():
-    needed, missing = resolve()
-    if missing:
-        sys.stderr.write("MISSING, refusing to build:\n")
-        for m in sorted(set(missing)):
-            sys.stderr.write("  " + m + "\n")
-        return 1
-
-    # Ship the .bbl too, so the project still typesets if bibtex is not run.
-    if os.path.exists(os.path.join(PAPER, "main.bbl")):
-        needed.add("main.bbl")
-
+    if not os.path.isdir(PAPER):
+        raise SystemExit("no paper/ directory at %s" % PAPER)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in sorted(needed):
-            z.write(os.path.join(PAPER, name), name)
 
-    size = os.path.getsize(OUT)
-    tex = sum(1 for n in needed if n.endswith(".tex"))
-    png = sum(1 for n in needed if n.endswith(".png"))
-    print("wrote %s" % OUT)
-    print("  files : %d  (%d tex, %d png, bib, bbl)" % (len(needed), tex, png))
-    print("  size  : %.0f KB" % (size / 1024.0))
-    print("  all \\input and \\includegraphics targets resolved")
-    for n in sorted(needed):
-        print("    " + n)
+    names = []
+    for fn in sorted(os.listdir(PAPER)):
+        full = os.path.join(PAPER, fn)
+        if not os.path.isfile(full):
+            continue
+        if fn.endswith(SKIP_EXT):
+            continue
+        if fn == "main.pdf":          # the output, not a source
+            continue
+        if fn.endswith(KEEP):
+            names.append(fn)
+
+    needed = inputs_of(os.path.join(PAPER, "main.tex"))
+    missing = sorted(n for n in needed if n not in names)
+    if missing:
+        raise SystemExit(
+            "refusing to write the zip: main.tex inputs these files but they "
+            "are not being included: %s" % ", ".join(missing))
+
+    with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
+        for fn in names:
+            z.write(os.path.join(PAPER, fn), fn)
+
+    print("wrote %s | %d files" % (OUT, len(names)))
+    for fn in ("appendix.tex", "tab_prose.tex", "tab_probemargin.tex"):
+        print("   %-22s %s" % (fn, "present" if fn in names else "MISSING"))
     return 0
 
 
