@@ -47,6 +47,14 @@ from src.probe.formats import (
 )
 
 ALL_RECORD_FORMATS = list(RECORD_FORMATS)
+
+# Review 3, item 3. prose is an unstructured control: no machine parser and
+# no KEY role, by construction. The shared round-trip and KEY-content
+# invariants do not apply to it, so they run over the parseable formats and
+# test_prose_invariants below asserts what prose must satisfy instead.
+UNSTRUCTURED_FORMATS = {"prose"}
+PARSED_RECORD_FORMATS = [f for f in ALL_RECORD_FORMATS
+                         if f not in UNSTRUCTURED_FORMATS]
 SEEDS = range(6)
 
 
@@ -198,7 +206,14 @@ def test_registry_lists_all_formats():
     expected = {"json", "json_compact", "xml", "yaml", "csv", "markdown_table",
                 "html_table", "logfmt", "json_nested",
                 # Review 2, item 11: the low-density structured control.
-                "sentence_kv"}
+                "sentence_kv",
+                # Review 3, item 3: the near-zero-markup prose control.
+                # Unlike every other format it labels field names VALUE,
+                # because in prose a field name is not an addressable lookup
+                # key. That is what gives it key density 0.000, which is the
+                # point of the control: with alpha_KEY = 0 every other format
+                # lets the quota suppress a role that exists.
+                "prose"}
     assert set(list_formats()) == expected == set(FORMATS)
     assert set(STRUCTURAL_CHARS) == expected
 
@@ -211,7 +226,7 @@ def test_unknown_format_rejected():
 # --------------------------------------------------------------------------- #
 # Parsing round-trip and basic label coverage
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("fmt", ALL_RECORD_FORMATS)
+@pytest.mark.parametrize("fmt", PARSED_RECORD_FORMATS)
 @pytest.mark.parametrize("seed", SEEDS)
 def test_parses_with_real_parser_to_intended_records(fmt, seed):
     d = doc(fmt, seed)
@@ -219,7 +234,7 @@ def test_parses_with_real_parser_to_intended_records(fmt, seed):
     assert_parses_to_records(fmt, d.rt.text, d.records)
 
 
-@pytest.mark.parametrize("fmt", ALL_RECORD_FORMATS)
+@pytest.mark.parametrize("fmt", PARSED_RECORD_FORMATS)
 @pytest.mark.parametrize("seed", SEEDS)
 def test_needle_documents_also_round_trip(fmt, seed):
     d = doc(fmt, seed, needle=True)
@@ -241,7 +256,12 @@ def test_json_nested_alias_matches_legacy_generator():
 def test_roles_cover_every_char_and_all_roles_present(fmt, seed):
     d = doc(fmt, seed)
     assert len(d.rt.roles) == len(d.rt.text)
-    assert set(d.rt.roles) == {DELIMITER, KEY, VALUE}
+    if fmt in UNSTRUCTURED_FORMATS:
+        # prose has no KEY role by construction; see
+        # test_prose_invariants for what it must satisfy.
+        assert set(d.rt.roles) == {DELIMITER, VALUE}
+    else:
+        assert set(d.rt.roles) == {DELIMITER, KEY, VALUE}
 
 
 def test_record_ids_and_field_names_unique():
@@ -301,7 +321,7 @@ def encoded_value(fmt: str, v: object) -> str:
     raise AssertionError(fmt)
 
 
-@pytest.mark.parametrize("fmt", ALL_RECORD_FORMATS)
+@pytest.mark.parametrize("fmt", PARSED_RECORD_FORMATS)
 @pytest.mark.parametrize("seed", SEEDS)
 def test_key_and_value_runs_match_content(fmt, seed):
     d = doc(fmt, seed, needle=True)
@@ -594,7 +614,8 @@ def test_grow_to_token_length_reaches_target(fmt, target, tok):
     assert n >= target
     assert n < 2 * target + 400, f"overshoot: {n} tokens for target {target}"
     assert d.rt.text.count(d.needle["answer"]) == 1
-    if fmt != "json_nested":
+    # prose keeps the length and needle assertions above but has no parser.
+    if fmt != "json_nested" and fmt not in UNSTRUCTURED_FORMATS:
         assert_parses_to_records(fmt, d.rt.text, d.records)
         assert len(d.records) >= 1
         # bisection: one record fewer should not already reach the target
@@ -672,3 +693,45 @@ def test_build_multiformat_dataset_truncation_and_subset(tok):
     assert all("<table>" in t for t in sub.texts)
     with pytest.raises(ValueError):
         ds.subset("toml")
+
+
+# --------------------------------------------------------------------------- #
+# The unstructured control (Review 3, item 3)
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize("seed", SEEDS)
+def test_prose_invariants(seed):
+    """What prose must satisfy in place of the structured invariants.
+
+    It is exempt from the parser round-trip and from the KEY-content check,
+    so the properties the control actually depends on are asserted here: full
+    character coverage, no KEY role at all, every field name and value
+    carried as VALUE, delimiters confined to sentence punctuation, and a
+    unique needle answer.
+    """
+    d = doc("prose", seed, needle=True)
+
+    # Full coverage, same as every other format.
+    assert len(d.rt.roles) == len(d.rt.text)
+
+    # No KEY role anywhere. This is what gives the control key density 0.000
+    # and removes the alpha_KEY = 0 confound.
+    assert KEY not in set(d.rt.roles)
+    assert runs(d.rt, KEY) == []
+
+    # Both remaining roles are present.
+    assert {DELIMITER, VALUE} <= set(d.rt.roles)
+
+    # Field names and values are both carried as VALUE, so the text reads as
+    # prose rather than as labelled pairs.
+    vals = runs(d.rt, VALUE)
+    cols = [c for c in d.records[0] if c != "id"]
+    for col in cols:
+        assert col in vals, col
+
+    # Delimiters are only sentence punctuation and whitespace -- no markup.
+    delim_chars = {ch for ch, r in zip(d.rt.text, d.rt.roles)
+                   if r == DELIMITER}
+    assert delim_chars <= set(". \t\n"), delim_chars
+
+    # The needle is still unique and answerable.
+    assert d.rt.text.count(d.needle["answer"]) == 1
