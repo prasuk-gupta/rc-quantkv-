@@ -249,9 +249,20 @@ def _plainify_one(inner: str) -> str | None:
     if "\n\n" in inner:
         return None
     s = inner.replace("\n", " ")                   # math may wrap a line
-    s = s.replace("{,}", ",")                      # $3{,}630$ -> 3,630
+    # Brace-wrapped operators are a TeX spacing idiom, not structure: without
+    # these, reported p-values like $1.5\mathrm{e}{-}19$ stay as Office math
+    # and vanish from an extractor exactly as the plain numbers did.
+    s = s.replace("{,}", ",")                      # $3{,}630$   -> 3,630
+    s = s.replace("{-}", "-")                      # $1.5e{-}19$ -> 1.5e-19
+    s = s.replace("{=}", "=")                      # $\alpha{=}0.02$ -> α=0.02
+    # Alphabetic commands need a trailing word boundary: a plain replace of
+    # "\le" also eats "\leftarrow" and "\leqslant", and "\cdot" eats "\cdots",
+    # and because nothing is left to flag it the garbage would be published.
     for frm in sorted(_MATH_SYMBOL, key=len, reverse=True):
-        s = s.replace(frm, _MATH_SYMBOL[frm])
+        if frm[1:].isalpha():
+            s = re.sub(re.escape(frm) + r"(?![A-Za-z])", _MATH_SYMBOL[frm], s)
+        else:
+            s = s.replace(frm, _MATH_SYMBOL[frm])
     # \mathrm{VALUE} / \text{x} / \mathit{x} -> their contents
     s = re.sub(BS + BS + r"(?:mathrm|mathit|mathbf|text|textsc)\{([^{}]*)\}", r"\1", s)
     # Exponents become Unicode superscripts; anything else stays real math,
@@ -325,6 +336,37 @@ def plainify_inline_math(text: str) -> tuple[str, int, int]:
     return "".join(out), conv, kept
 
 
+def resolve_equation_refs(text: str, src_dir: str) -> tuple[str, int, int]:
+    """Replace \\ref{eq:..}/\\ref{alg:..} with the number LaTeX assigned.
+
+    Pandoc resolves section, table and figure references but not equation or
+    algorithm ones, so it emits the literal "[eq:probe]" into the .docx -- the
+    same class of broken reference the reviewer flagged. We substitute the real
+    numbers from main.aux, so the .docx agrees with the PDF.
+    """
+    aux = os.path.join(src_dir, "main.aux")
+    if not os.path.exists(aux):
+        return text, 0, len(re.findall(BS + BS + r"ref\{(?:eq|alg):", text))
+    numbers: dict[str, str] = {}
+    with open(aux, encoding="utf8", errors="replace") as fh:
+        for lab, num in re.findall(r"\\newlabel\{([^}]+)\}\{\{([^}]*)\}",
+                                   fh.read()):
+            numbers[lab] = num
+    done = {"n": 0}
+    missing = {"n": 0}
+
+    def sub(m: re.Match) -> str:
+        lab = m.group(1)
+        if lab in numbers:
+            done["n"] += 1
+            return numbers[lab]
+        missing["n"] += 1
+        return m.group(0)
+
+    text = re.sub(BS + BS + r"ref\{((?:eq|alg):[^}]+)\}", sub, text)
+    return text, done["n"], missing["n"]
+
+
 def main() -> None:
     src_dir = sys.argv[1] if len(sys.argv) > 1 else "paper"
     out_path = sys.argv[2] if len(sys.argv) > 2 else "build/paper_flat.tex"
@@ -366,6 +408,25 @@ def main() -> None:
     text = text.replace(BS + "end{figure*}", BS + "end{figure}")
     text = _convert_tabularx(text)
     text = text.replace(BS + "end{tabularx}", BS + "end{tabular}")
+    # A bare size command sitting between \label and \begin{tabular} makes
+    # pandoc drop that table's caption, which then leaves a literal
+    # "[tab:memory]" wherever the text references it. Font size in the .docx
+    # comes from the reference document, so these are safe to delete.
+    text = re.sub(
+        r"(?m)^[ \t]*" + BS + BS
+        + r"(?:small|footnotesize|scriptsize|tiny|normalsize|large)[ \t]*\n",
+        "", text)
+    # A table row beginning on an empty cell (" & & \multicolumn...") makes
+    # pandoc drop that table's caption, so give the leading cell an explicit
+    # empty group. LaTeX renders {} as nothing, so the PDF is unaffected.
+    text = re.sub(r"(?m)^[ \t]*&", "{} &", text)
+    # \multicolumn{6}{@{}l}{...}: the @{} padding spec in a span defeats
+    # pandoc's table reader, which then drops the whole table's caption and
+    # leaves a literal "[tab:memory]" at every reference to it.
+    text = re.sub(
+        BS + BS + r"multicolumn\{(\d+)\}\{@\{\}([^}]*)\}",
+        lambda m: BS + "multicolumn{" + m.group(1) + "}{" + m.group(2) + "}",
+        text)
 
     # --- figures: pandoc does not honour \graphicspath
     text = re.sub(
@@ -373,6 +434,9 @@ def main() -> None:
         lambda m: BS + "includegraphics{" + figdir + "/" + m.group(2) + "}",
         text,
     )
+
+    # --- equation/algorithm refs pandoc cannot resolve -> real numbers
+    text, ref_done, ref_missing = resolve_equation_refs(text, src_dir)
 
     # --- simple inline math -> literal text, so extractors keep the numbers
     text, math_conv, math_kept = plainify_inline_math(text)
@@ -401,6 +465,10 @@ def main() -> None:
     print(f"  figures           : {out.count(BS + 'includegraphics')}")
     print(f"  TODO markers      : {out.count('[TODO:')}")
     print(f"  inline math -> text: {math_conv} converted, {math_kept} kept as math")
+    print(f"  eq/alg refs resolved: {ref_done} ({ref_missing} unresolved)")
+    assert ref_missing == 0, (
+        "an equation/algorithm \\ref has no number in main.aux -- rebuild the "
+        "PDF first, or the .docx will show a broken [eq:...] reference")
     assert left == 0, "an \\input survived -- pandoc would silently drop it"
 
 

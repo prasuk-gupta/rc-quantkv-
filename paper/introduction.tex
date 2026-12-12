@@ -107,8 +107,9 @@ this paper takes up. The closest structure-aware prior art is
 FastGen~\cite{ge2024fastgen} and SepLLM~\cite{chen2025sepllm}; neither
 conditions a \emph{budget allocation} on a predicted token role, and neither
 is evaluated under low-bit KV storage. Section~\ref{sec:related:structure}
-and Table~\ref{tab:related} draw every one of these distinctions in full, and
-we do not restate them later.
+draws every one of these distinctions in full and
+Table~\ref{tab:related} summarises them; we do not re-argue them in the
+methodology or the discussion.
 
 Against that background, this paper contributes:
 
@@ -131,17 +132,22 @@ Against that background, this paper contributes:
  \item \emph{A separation of mechanism.} Quotas versus multipliers under
  an identical score function, which isolates budget reservation from
  score reweighting as the operative effect.
- \item \emph{A learned label source, and its measured cost.} A
- $38.5$\,KB linear probe in place of ground-truth roles. With
- predicted labels the retention advantage over SnapKV remains
- significant ($+0.179 \pm 0.036$ at a $20\%$ budget) while the
- end-to-end accuracy advantage does not ($+0.060 \pm 0.103$).
- \item \emph{A corrected mechanism, and two negative results.} The
- per-token attention bias that motivates the literature does not
- replicate on our target model, yet the method works; we give the
- budget-share explanation that the evidence does support. We also
- report that our own role-exact mixed-precision variant is Pareto
- dominated by plain INT4.
+ \item \emph{A learned label source, and its measured cost, on two
+ models.} On Phi-3-mini a $38.5$\,KB probe keeps a significant
+ retention advantage over SnapKV ($+0.179 \pm 0.036$ at a $20\%$
+ budget) but not a significant end-to-end accuracy advantage
+ ($+0.060 \pm 0.103$). On Qwen2.5-0.5B a $2{,}691$-parameter probe,
+ at a margin selected on disjoint validation data, does clear SnapKV
+ on held-out answer accuracy by $0.220$ at a $30\%$ budget
+ ($p = 5.9 \times 10^{-5}$); Section~\ref{sec:results:probemargin}
+ reports it. Token-level classifier accuracy alone does not predict
+ which of the two survives the substitution.
+ \item \emph{A revised account of the mechanism, and two negative
+ results.} The per-token attention bias that motivates the
+ literature does not replicate on our target model, yet the method
+ works; we give the budget-share account that the evidence favours.
+ We also report that our own role-exact mixed-precision variant is
+ Pareto dominated by plain INT4.
 \end{enumerate}
 
 % Review 1, item 22. The five questions below are the reviewer's own
@@ -175,4 +181,7 @@ its rationale, the role probe, the two allocation mechanisms, the
 quantization scheme, and the evaluation protocol.
 Section~\ref{sec:results} reports the experimental findings and a
 comparative analysis against the baselines, and Section~\ref{sec:conclusion}
-concludes with limitations and future work.
+concludes with limitations and future work. The Supplementary Material
+after the references holds the detailed controls, the secondary tables, the
+implementation arithmetic and the replication diagnostics, each with the
+label the main text cites it by.

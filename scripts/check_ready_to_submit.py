@@ -114,16 +114,67 @@ def main():
         for w in STRAY:
             if w in txt:
                 fail("stray control-word text %r in the PDF" % w, problems)
-        bad = re.findall(r"Sections? [A-F]\b", txt)
-        if bad:
-            fail("%d appendix ref(s) still read 'Section X'" % len(bad),
-                 problems)
+        # Appendix refs are checked against main.aux rather than by scanning the
+        # PDF for "Section A-F": that pattern was written when there were six
+        # appendices, silently stops covering any added later, and "Section I"
+        # collides with the roman-numbered Section I of the body.
+        # The appendix labels are exactly the \label{}s defined in appendix.tex,
+        # which is where \appendices puts them. Reading them from main.aux by
+        # looking for a single-capital number does not work: IEEEtran numbers
+        # body sections with roman numerals, so Section V matches [A-Z] too.
+        appx = os.path.join(PAPER, "appendix.tex")
+        appendix_labels = set()
+        if os.path.exists(appx):
+            atxt = io.open(appx, encoding="utf8", errors="replace").read()
+            appendix_labels = {m for m in re.findall(r"\\label\{(sec:[^}]+)\}", atxt)}
+        if not appendix_labels:
+            print("  ..    no appendix labels found in appendix.tex")
         else:
-            print("  ok    appendix refs read 'Appendix X'")
+            wrong = []
+            for f in sorted(glob.glob(os.path.join(PAPER, "*.tex"))):
+                body = io.open(f, encoding="utf8", errors="replace").read()
+                for lab in appendix_labels:
+                    for m in re.finditer(
+                            r"Sections?~\\ref\{" + re.escape(lab) + r"\}", body):
+                        wrong.append("%s -> %s" % (os.path.basename(f), lab))
+            if wrong:
+                for w in wrong[:8]:
+                    fail("appendix ref reads 'Section': " + w, problems)
+            else:
+                print("  ok    all %d appendix refs read 'Appendix X'"
+                      % len(appendix_labels))
         if not any(fail_ for fail_ in () ):
             pass
         if all(w not in txt for w in STRAY):
             print("  ok    no stray control words")
+
+    print("3b. the reviewer-facing .docx")
+    docx = os.path.join(HERE, "build", "RC-QuantKV_turnitin.docx")
+    if not os.path.exists(docx):
+        print("  ..    build/RC-QuantKV_turnitin.docx not built yet")
+    else:
+        import zipfile
+        xml = zipfile.ZipFile(docx).read("word/document.xml").decode("utf8")
+        plain = re.sub(r"<[^>]+>", "", xml)
+        broken = sorted(set(re.findall(r"\[(?:sec|tab|fig|eq|alg):[^\]]*\]",
+                                       plain)))
+        if broken:
+            fail("broken refs in the .docx: %s" % ", ".join(broken[:5]),
+                 problems)
+        else:
+            print("  ok    no broken [tab:...] style refs")
+        # Numbers must survive an extractor that drops Office math: that is
+        # how "where $12$ to $48\%$ of tokens" became "where to of tokens".
+        nm = re.sub(r"<m:oMath[ >].*?</m:oMath>", "", xml, flags=re.S)
+        nm = re.sub(r"<m:oMathPara[ >].*?</m:oMathPara>", "", nm, flags=re.S)
+        flat = re.sub(r"[ \t]+", " ", re.sub(r"<[^>]+>", "", nm))
+        holes = re.findall(
+            r"[a-z,] {2,}(?:of|to|at|budget|more|than|and)\b", flat)
+        if holes:
+            fail("%d dropped-math hole(s) in the .docx text" % len(holes),
+                 problems)
+        else:
+            print("  ok    numbers survive an Office-math-dropping extractor")
 
     print("4. the mail draft")
     md = os.path.join(HERE, "docs", "mail_draft_to_professor.md")

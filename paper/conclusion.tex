@@ -215,7 +215,8 @@ of Section~\ref{sec:results:probe} points at span-level rather than
 token-level recall as the reason --- and the comparison is pointed, because
 the Qwen probe that succeeds is the weaker classifier of the two
 ($0.875$ macro F$_1$ against $0.947$), so raising token-level accuracy is
-not the fix. On Qwen2.5-0.5B, the only model where we swept it, the decision
+unlikely to be sufficient on its own. With two probes on two models we cannot
+say more than that. On Qwen2.5-0.5B, the only model where we swept it, the decision
 margin was not the lever either: accuracy falls monotonically as the margin
 rises, so the plain argmax was already the best of the four operating points
 tested, and precision is not what the allocator is short of.
