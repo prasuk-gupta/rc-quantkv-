@@ -127,7 +127,7 @@ def build():
         "%% Pre-registered 2026-12-11; see docs/review2_tracking.md.\n"
         "%% Verify: python scripts/analyse_probe_margin.py --check\n"
         + B + "begin{table*}[t]\n"
-        + B + "caption{The deployable probe end to end. The margin is chosen on "
+        + B + "caption{The learned probe end to end. The margin is chosen on "
               "validation and then frozen; the starred row is the single "
               "pre-registered test.}\n"
         + B + "label{tab:probemargin}\n"

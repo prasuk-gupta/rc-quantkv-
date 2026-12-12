@@ -29,7 +29,19 @@ CHECKERS = [
 
 # Control words that, if they appear bare in the PDF text, mean a backslash
 # was lost somewhere in an edit.
-STRAY = ("oindent", "extsc{", "medskip", "textbf{", "emph{", "ref{")
+#
+# "ef{" is here because "ref{" was not enough: a lost backslash in \ref leaves
+# the literal text "ef{sec:results:cost}" in the PDF, which contains "ef{" but
+# not "ref{". That escaped this gate once and a reviewer caught it instead.
+# Only brace-anchored or unambiguous fragments belong here: bare "imes" and
+# "pprox" would match the ordinary words "times" and "approximately".
+STRAY = ("oindent", "extsc{", "medskip", "textbf{", "emph{", "ref{", "ef{",
+         "egin{", "rac{", "ootnote{")
+
+# A shell heredoc silently turns \r \t \b \f \a \v \n inside a LaTeX command
+# into the corresponding control byte, which produces exactly the class of bug
+# above. Any of these bytes in a source file means an edit corrupted it.
+CORRUPT_BYTES = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
 def fail(msg, problems):
@@ -50,6 +62,26 @@ def main():
         fail("placeholder still present in: " + ", ".join(hits), problems)
     else:
         print("  ok    no placeholder tables remain")
+
+    print("1b. source integrity")
+    hurt = []
+    for f in sorted(glob.glob(os.path.join(PAPER, "*.tex"))):
+        raw = io.open(f, "rb").read()
+        for m in CORRUPT_BYTES.finditer(raw):
+            hurt.append("%s byte 0x%02x at offset %d"
+                        % (os.path.basename(f), raw[m.start()], m.start()))
+        txt = raw.decode("utf8", "replace")
+        for i, line in enumerate(txt.splitlines(), 1):
+            stripped = line.lstrip()
+            for w in ("ef{", "egin{", "extsc{", "rac{", "ootnote{"):
+                if stripped.startswith(w):
+                    hurt.append("%s:%d starts with %r (lost backslash)"
+                                % (os.path.basename(f), i, w))
+    if hurt:
+        for h in hurt[:10]:
+            fail("corrupted source: " + h, problems)
+    else:
+        print("  ok    no control bytes or orphaned control words in sources")
 
     print("2. compile health")
     log = os.path.join(PAPER, "main.log")

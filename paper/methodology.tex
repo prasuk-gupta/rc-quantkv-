@@ -71,7 +71,7 @@ majority role over its span, ties resolving \textsc{value} $>$ \textsc{key}
 $>$ \textsc{delimiter}.
 
 % -------------------------------------------------------------------
-\subsection{Novelty and system overview}
+\subsection{System overview}
 \label{sec:method:overview}
 
 Figure~\ref{fig:dfd} gives the end-to-end data flow. A document is
@@ -89,32 +89,14 @@ compresses the same prefill cache.}
 \includegraphics[width=\textwidth]{dfd.png}
 \end{figure*}
 
-The novel element is not the existence of role conditioning, that is
-Mandal's~\cite{mandal2026adaptive}, but the factorisation of the design
-space it enables. We hold the scoring function, the budget and the prefill
-cache fixed, and vary exactly three things: the \emph{mechanism} by which
+Role conditioning itself is Mandal's~\cite{mandal2026adaptive}, as
+Section~\ref{sec:intro:novelty} states. What this design adds is a
+factorisation: we hold the scoring function, the budget and the prefill cache
+fixed, and vary exactly three things: the \emph{mechanism} by which
 roles act (multipliers vs.\ quotas), the \emph{storage precision} of the
 survivors (fp16/INT4/INT2, optionally role-exact), and the
 \emph{density} of the input format. That factorisation is what allows the
 mechanism question to be answered at all.
-
-In methodological terms the study makes five moves. It \emph{separates}
-the two mechanisms by which a role label can act on eviction, holding the
-score function fixed so that the comparison is between allocation and
-reweighting rather than between score functions. It \emph{composes} the
-resulting policy with 4-bit and 2-bit storage and measures, rather than
-assumes, that the two reductions are independent in quality as well as
-multiplicative in memory. It \emph{varies} delimiter density as a
-controlled factor across eight serialisations, which is what makes the
-central hypothesis falsifiable: the benefit is predicted to shrink toward
-zero as structure disappears, and a method that helped everywhere would be
-evidence against the stated mechanism rather than for it. It
-\emph{substitutes} a learned $38.5$\,KB probe for ground-truth labels and
-reports the resulting degradation in full, so that the deployable pipeline
-is never confused with the oracle one. And it \emph{re-measures} the
-per-token attention bias that motivates the approach on a second model,
-which is what reveals that the published mechanism does not account for the
-effect we observe.
 
 % -------------------------------------------------------------------
 \subsection{Architecture}
@@ -498,7 +480,7 @@ inconclusive, never as a small win. This rule is applied
 uniformly, including where it works against the paper's own thesis:
 Section~\ref{sec:results:paired} reports that score multipliers are not
 distinguishable from SnapKV at a $30\%$ budget, and
-Section~\ref{sec:results:probe} reports that the deployable probe-labelled
+Section~\ref{sec:results:probe} reports that the learned probe-labelled
 pipeline is not distinguishable from SnapKV on end-to-end accuracy.
 
 Finally, comparisons are restricted to a shared sample set. The

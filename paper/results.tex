@@ -119,44 +119,7 @@ for the same slots. Under (\ref{eq:slots}) they do not compete at all. The
 practical implication for anyone implementing a role-aware policy is that
 the tempting one-line change, multiply the scores, captures only a
 small part of the available benefit, and the apportionment machinery of
-Algorithm~\ref{alg:quota} is what earns the rest.
-
-\subsection{Is any of this better than chance?}
-\label{sec:results:random}
-
-\input{tab_random}
-
-Every comparison so far has been between one attention-derived policy and
-another, which leaves open a question worth answering explicitly: how much
-of the surviving accuracy is owed to the scoring at all, rather than to the
-sheer number of tokens kept? Table~\ref{tab:random} answers it by adding a
-baseline that keeps a uniformly random subset of the same size. The sweep is
-self-contained, so the four arms are measured on the same $200$ prompts at
-every budget rather than assembled from separate runs; it is Phi-3-mini at
-full precision with oracle labels on one seed, and a full cache scores
-$0.880$ on these prompts.
-
-The columns read left to right as a ladder. Random eviction answers nothing
-at all at the four tightest budgets, and only at $50\%$, where it is keeping
-every other token, does it recover $0.220$. SnapKV, which differs from it
-only in choosing by windowed attention mass, reaches $0.485$ at the same
-budget and is already separated from chance at $20\%$. The two role-aware
-arms sit above that, and the quota arm beats the random baseline on $140$
-prompts at a $30\%$ budget while losing on none. Its quota figures differ
-slightly from Table~\ref{tab:main}, $0.385$ against $0.420$ at a
-$20\%$ budget, because the two are different prompt draws, $200$ here
-against $50$ there; the gap is well inside the sampling error of the
-smaller one. So the ordering of the whole
-paper survives its weakest possible control, and the margin between chance
-and SnapKV is a reasonable estimate of what the attention score contributes
-before any notion of role enters.
-
-Two things in the table are worth not overstating. The $5\%$ row is a floor:
-all four arms score zero, so it discriminates nothing, and the $p$ of $1$
-there records an absence of evidence rather than an equivalence. And the
-random arm is a single seed, which for an arm whose entire content is a
-random draw is the one place extra seeds would most obviously be worth
-having; we report it as one draw and do not attach an interval to it.
+Algorithm~\ref{alg:quota} is where the rest of it comes from.
 
 \subsection{The mechanism: what each policy retains}
 \label{sec:results:mechanism}
@@ -271,57 +234,6 @@ how much budget structure actually wastes; the distribution of structure
 within the document, which pooling interacts with, is not captured by a
 single scalar.
 
-\subsection{The low-density control}
-\label{sec:results:lowdensity}
-
-\input{tab_lowdensity}
-
-The central hypothesis predicts its own failure: if the benefit comes from
-reserving budget away from structural tokens, it must shrink toward zero as
-structure is removed. Section~\ref{sec:results:density} tests that across
-the eight formats, but those cells come from a sweep built to vary other
-things as well. Table~\ref{tab:lowdensity} is the dedicated control: one
-sweep, three formats chosen to span the density range, $n = 100$ per format
-per cell, everything else held fixed.
-
-Read down the quota-minus-SnapKV column and the ordering is the predicted
-one at both budgets. At a $30\%$ budget the gain is $-0.020$ on csv,
-$+0.140$ on sentence\_kv and $+0.460$ on json, which is a factor of three
-between the two interpretable ends of a density range that spans a factor
-of two and a half. The prediction that the method stops helping as markup
-disappears is borne out in direction and in rough magnitude.
-
-Two qualifications matter more than that headline, and the first disposes
-of the apparently strongest result in the table. The csv null is not usable
-as accuracy evidence, because the full cache itself scores only $0.130$ on
-csv: the model cannot do the uncompressed task, so no eviction policy could
-have shown a difference and the flat row measures a capability floor rather
-than an absence of structural benefit. This is exactly why the primary
-density test in Section~\ref{sec:results:density} is run on needle
-retention, which records whether the answer tokens survived eviction and so
-is unaffected by whether the model could read them; the csv null there is
-informative for the same reason the csv null here is not. The only
-interpretable low-density cell in this table is sentence\_kv, where the full
-cache scores $0.810$ and the task is genuinely within reach.
-
-On that cell the result is a partial falsification rather than a clean one.
-At $20\%$ the gain is $+0.050$ with an interval of $[-0.001, +0.101]$
-that just includes zero. At $30\%$ it is $+0.140$ with an interval of
-$[+0.066, +0.214]$ that does not. So at a measured delimiter density of
-$0.150$ the advantage is around a third of what json yields but it has not
-gone away, and at the larger budget it is still distinguishable from zero.
-We report intervals rather than an equivalence test because no equivalence
-margin was registered before these runs, and choosing one now from the
-numbers in front of us would decide the question by picking the threshold.
-
-The honest conclusion is narrower than the one we set out to draw.
-sentence\_kv is a low-density \emph{structured} control, not prose: it still
-carries delimiters at $0.150$ of its tokens, which is why a residual gain
-there is consistent with the mechanism rather than evidence against it. A
-genuine zero-markup set, where the predicted gain is exactly nothing, is the
-control that would settle it. The next subsection runs one.
-
-
 \subsection{A prose control with no \textsc{key} tokens}
 \label{sec:results:prose}
 
@@ -338,11 +250,13 @@ so the task is the same retrieval task posed over the same cells.
 Density was measured before any arm was compared, which matters because the
 control's position on the dose-response axis must not be chosen after seeing
 the outcome. Measured with the same offset-majority rule used for probe
-training, and with the tokenizer of Table~\ref{tab:lowdensity}, prose carries
+training, and with the tokenizer of supplementary
+Table~\ref{tab:lowdensity}, prose carries
 \textsc{delimiter} on $0.065$ of its tokens against $0.123$ for csv and
 $0.145$ for sentence\_kv. The same procedure returns $0.123$, $0.145$ and
 $0.403$ for csv, sentence\_kv and json, within $0.006$ of the densities
-reported in Table~\ref{tab:lowdensity}, which calibrates the measurement
+reported in supplementary Table~\ref{tab:lowdensity}, which calibrates the
+measurement
 against the published sweep rather than asking the reader to take it on
 trust.
 
@@ -390,8 +304,8 @@ below $+0.05$ and the registered claim is supported. The point estimates sit
 slightly below zero rather than at it: $-0.030$ and $-0.020$ on accuracy, and
 $-0.042$ and $-0.019$ on retention, where the intervals exclude zero.
 
-That small negative is the honest reading, it is not a null, and the cause is
-measurable rather than inferred. Prose still carries a $0.072$ delimiter
+That small negative is the honest reading, it is not a null, and the account
+we give of it rests on measurement rather than inference. Prose still carries a $0.072$ delimiter
 share, and the allocator honours that quota: its ratio of delimiter to value
 retention is $2.35$ at a $50\%$ budget and $1.53$ at $70\%$, where SnapKV is
 essentially neutral at $1.02$ and $1.03$. So the arm spends budget protecting
@@ -615,7 +529,7 @@ share has already been reduced.
 \input{tab_probe}
 \input{tab_probe_vs_snapkv}
 
-Everything above uses ground-truth roles from the generator. A deployable
+Everything above uses ground-truth roles from the generator. A deployment-oriented
 system must predict them, and this is where the pipeline is weakest.
 
 As a classifier the probe is strong. Table~\ref{tab:probequality} shows
@@ -641,7 +555,7 @@ they are not: misclassifications cluster within a span, because the
 tokens of one value share a context. A probe that is $99\%$ accurate
 per token can still lose half the answers.
 
-Table~\ref{tab:probesnap} therefore states the deployable
+Table~\ref{tab:probesnap} therefore states the learned-probe
 comparison, and it is the most important negative result in the paper. Set
 against SnapKV, probe-labelled quotas retain significantly more of the
 answer ($+0.179 \pm 0.036$ at a $20\%$ budget, $+0.130 \pm 0.024$ at
@@ -699,7 +613,7 @@ to accuracy remains argued rather than shown, because the sweep was not
 re-run here.
 
 
-\subsection{The deployable probe, end to end}
+\subsection{The learned probe, end to end}
 \label{sec:results:probemargin}
 
 Everything reported for the probe so far is a retention result. The probe

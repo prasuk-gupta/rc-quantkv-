@@ -132,8 +132,8 @@ inference efficiency, structured data, linear probing
 \bibliography{references}
 
 % Supplementary Material. Placed AFTER the references so the main
-% manuscript ends there; kept in this compile so every 
-ef resolves
+% manuscript ends there; kept in this compile so every cross-reference
+% resolves
 % and the main.aux-driven tooling keeps working.
 \clearpage
 \begin{center}
@@ -148,8 +148,10 @@ they arise in the main text, with the full treatment here: the
 16{,}384-token comparison (Appendix~\ref{sec:results:longctx}), the cost of
 eager attention on an uncompressed cache
 (Appendix~\ref{sec:results:backend}), and the non-replication of the
-per-token attention bias (Appendix~\ref{sec:results:bias}). The other
-three carry no claim made in the abstract.
+per-token attention bias (Appendix~\ref{sec:results:bias}). The others
+carry no claim made in the abstract: they hold the detailed controls, the
+secondary tables, the implementation arithmetic and the replication
+diagnostics.
 \medskip
 
 \input{appendix}

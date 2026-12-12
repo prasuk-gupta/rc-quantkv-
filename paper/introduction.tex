@@ -103,16 +103,12 @@ exposure normalisation is ZipCache's published $nnz$ normalisation
 done by Q-Hitter~\cite{zhang2024qhitter} and
 MiniKV~\cite{sharma2024minikv}. That antecedent reports fp16 runs
 only and names 4-bit KV quantization as future work, which is the opening
-this paper takes up. The
-closest structure-aware prior art is FastGen~\cite{ge2024fastgen}, which
-adaptively profiles attention into head-specific policies including one for
-special and punctuation tokens, and SepLLM~\cite{chen2025sepllm}, which
-compresses each segment into its separator. Neither conditions a
-\emph{budget allocation} on a predicted token role, and neither is
-evaluated under low-bit KV storage; FastGen adapts per attention head
-rather than per token, and uses a fixed lexical notion of ``special''
-rather than a predicted role. Section~\ref{sec:related:structure} draws
-both distinctions in full.
+this paper takes up. The closest structure-aware prior art is
+FastGen~\cite{ge2024fastgen} and SepLLM~\cite{chen2025sepllm}; neither
+conditions a \emph{budget allocation} on a predicted token role, and neither
+is evaluated under low-bit KV storage. Section~\ref{sec:related:structure}
+and Table~\ref{tab:related} draw every one of these distinctions in full, and
+we do not restate them later.
 
 Against that background, this paper contributes:
 
@@ -135,7 +131,7 @@ Against that background, this paper contributes:
  \item \emph{A separation of mechanism.} Quotas versus multipliers under
  an identical score function, which isolates budget reservation from
  score reweighting as the operative effect.
- \item \emph{A deployable label source, and its measured cost.} A
+ \item \emph{A learned label source, and its measured cost.} A
  $38.5$\,KB linear probe in place of ground-truth roles. With
  predicted labels the retention advantage over SnapKV remains
  significant ($+0.179 \pm 0.036$ at a $20\%$ budget) while the

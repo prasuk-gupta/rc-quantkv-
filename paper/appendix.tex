@@ -312,7 +312,11 @@ under eager attention and $0.960$ under SDPA, disagreeing on $14$ prompts
 in one direction and $0$ in the other, with the failures concentrated in
 verbatim copying of digit strings. Phi-3-mini is clean: $0.840$ under both,
 with $0$ disagreements in either direction, which also establishes that
-requesting attention scores costs that model nothing. We did not isolate
+requesting attention scores costs that model nothing. Because one of our two
+models shows the deficit and the other does not, this is a finding about
+Qwen2.5-7B under this backend and not a general property of eager attention;
+it should not be read as a correction to be applied to every eager-measured
+baseline in the literature. We did not isolate
 the cause. Qwen and Phi-3 differ here in dtype, context length, grouped-query
 attention and parameter count simultaneously, and naming a mechanism would
 exceed the evidence.
@@ -560,7 +564,7 @@ to zero on the least structured, and is not explained by per-token
 attention bias.
 
 \paragraph{The mechanism the evidence does support.}
-What explains the result is not bias per token but \emph{share of
+The account the evidence favours is not bias per token but \emph{share of
 population}. Consider a policy that is role-blind and approximately
 unbiased: it retains each role roughly in proportion to its presence. If
 delimiters are $40\%$ of the prompt, they take about $40\%$ of a scarce
@@ -570,7 +574,8 @@ cache is spent on markup by population alone. Capping the delimiter share
 reclaims that budget, and the amount reclaimed grows with density: which
 is precisely the dependence Table~\ref{tab:density} measures.
 
-This account also explains the one thing the bias account gets right. The
+This account is also consistent with the one thing the bias account gets
+right. The
 measured retention ratios in Table~\ref{tab:retention} are mildly above one
 for every role-blind arm ($1.19$ to $1.43$), so there \emph{is} a small
 over-retention of structure on top of the population effect; it is simply a
@@ -603,3 +608,186 @@ established the causal link between the two, and we did not diagnose it
 further; we record that all reported results use $1{,}800$-token prompts,
 well inside the declared window, and that the harness now refuses any
 configuration whose prompt would exceed it.
+
+\section{Is any of this better than chance?}
+\label{sec:results:random}
+
+\input{tab_random}
+
+Every comparison so far has been between one attention-derived policy and
+another, which leaves open a question worth answering explicitly: how much
+of the surviving accuracy is owed to the scoring at all, rather than to the
+sheer number of tokens kept? Table~\ref{tab:random} answers it by adding a
+baseline that keeps a uniformly random subset of the same size. The sweep is
+self-contained, so the four arms are measured on the same $200$ prompts at
+every budget rather than assembled from separate runs; it is Phi-3-mini at
+full precision with oracle labels on one seed, and a full cache scores
+$0.880$ on these prompts.
+
+The columns read left to right as a ladder. Random eviction answers nothing
+at all at the four tightest budgets, and only at $50\%$, where it is keeping
+every other token, does it recover $0.220$. SnapKV, which differs from it
+only in choosing by windowed attention mass, reaches $0.485$ at the same
+budget and is already separated from chance at $20\%$. The two role-aware
+arms sit above that, and the quota arm beats the random baseline on $140$
+prompts at a $30\%$ budget while losing on none. Its quota figures differ
+slightly from Table~\ref{tab:main}, $0.385$ against $0.420$ at a
+$20\%$ budget, because the two are different prompt draws, $200$ here
+against $50$ there; the gap is well inside the sampling error of the
+smaller one. So the ordering of the whole
+paper survives its weakest possible control, and the margin between chance
+and SnapKV is a reasonable estimate of what the attention score contributes
+before any notion of role enters.
+
+Two things in the table are worth not overstating. The $5\%$ row is a floor:
+all four arms score zero, so it discriminates nothing, and the $p$ of $1$
+there records an absence of evidence rather than an equivalence. And the
+random arm is a single seed, which for an arm whose entire content is a
+random draw is the one place extra seeds would most obviously be worth
+having; we report it as one draw and do not attach an interval to it.
+
+\section{The low-density control}
+\label{sec:results:lowdensity}
+
+\input{tab_lowdensity}
+
+The central hypothesis predicts its own failure: if the benefit comes from
+reserving budget away from structural tokens, it must shrink toward zero as
+structure is removed. Section~\ref{sec:results:density} tests that across
+the eight formats, but those cells come from a sweep built to vary other
+things as well. Table~\ref{tab:lowdensity} is the dedicated control: one
+sweep, three formats chosen to span the density range, $n = 100$ per format
+per cell, everything else held fixed.
+
+Read down the quota-minus-SnapKV column and the ordering is the predicted
+one at both budgets. At a $30\%$ budget the gain is $-0.020$ on csv,
+$+0.140$ on sentence\_kv and $+0.460$ on json, which is a factor of three
+between the two interpretable ends of a density range that spans a factor
+of two and a half. The prediction that the method stops helping as markup
+disappears is borne out in direction and in rough magnitude.
+
+Two qualifications matter more than that headline, and the first disposes
+of the apparently strongest result in the table. The csv null is not usable
+as accuracy evidence, because the full cache itself scores only $0.130$ on
+csv: the model cannot do the uncompressed task, so no eviction policy could
+have shown a difference and the flat row measures a capability floor rather
+than an absence of structural benefit. This is exactly why the primary
+density test in Section~\ref{sec:results:density} is run on needle
+retention, which records whether the answer tokens survived eviction and so
+is unaffected by whether the model could read them; the csv null there is
+informative for the same reason the csv null here is not. The only
+interpretable low-density cell in this table is sentence\_kv, where the full
+cache scores $0.810$ and the task is genuinely within reach.
+
+On that cell the result is a partial falsification rather than a clean one.
+At $20\%$ the gain is $+0.050$ with an interval of $[-0.001, +0.101]$
+that just includes zero. At $30\%$ it is $+0.140$ with an interval of
+$[+0.066, +0.214]$ that does not. So at a measured delimiter density of
+$0.150$ the advantage is around a third of what json yields but it has not
+gone away, and at the larger budget it is still distinguishable from zero.
+We report intervals rather than an equivalence test because no equivalence
+margin was registered before these runs, and choosing one now from the
+numbers in front of us would decide the question by picking the threshold.
+
+The honest conclusion is narrower than the one we set out to draw.
+sentence\_kv is a low-density \emph{structured} control, not prose: it still
+carries delimiters at $0.150$ of its tokens, which is why a residual gain
+there is consistent with the mechanism rather than evidence against it. A
+genuine zero-markup set, where the predicted gain is exactly nothing, is the
+control that would settle it. The next subsection runs one.
+
+\section{Extended related work: probing, and long-context evaluation}
+\label{sec:related:extended}
+
+\paragraph{Probing for linguistic and structural information}
+\label{sec:related:probing}
+
+Our role labels come from a linear classifier on frozen hidden states,
+which places the method in the probing tradition. Structural
+probes~\cite{hewitt2019structural} showed that syntax trees are recoverable
+from contextual embeddings by a linear transformation of the representation
+space, and edge probing~\cite{tenney2019what} systematised the evaluation
+of which linguistic properties are decodable from which representations.
+Belinkov's survey~\cite{belinkov2022probing} reviews the methodology and
+its pitfalls.
+
+The methodological argument for keeping the probe linear is the one that
+literature settled. A probe that is itself expressive can learn the task
+from scratch, in which case a high score demonstrates the probe's capacity
+rather than the representation's content; Hewitt and
+Liang~\cite{hewitt2019control} formalised this with control tasks and
+argued for selectivity as the quantity of interest. Our use is more
+practical than scientific, we need labels cheaply, not a claim about
+what the model knows, but the same constraint applies for a different
+reason: a $38.5$\,KB linear map adds negligible latency to a prefill pass
+that is already happening, whereas a deeper classifier would have to
+justify its own cost against the memory it saves.
+
+We read hidden states from the first transformer layer. The justification
+is that structural and syntactic information resolves early in the
+stack~\cite{tenney2019bert}, so the signal needed to separate a brace from
+a payload is available long before the layers that perform semantic
+integration. Reading early is also what makes the probe cheap: the labels
+are ready before the remaining layers have run.
+
+% -------------------------------------------------------------------
+\paragraph{Long-context and structured-data evaluation}
+\label{sec:related:bench}
+
+Finally, we situate our evaluation protocol against the public benchmarks,
+in order to be explicit about what they offer and why we did not use them.
+
+Needle-in-a-haystack retrieval has become the standard probe of whether a
+long-context model can actually use its window.
+InfiniteBench~\cite{zhang2024infinitebench} includes a key-value retrieval
+task that is the closest public analogue of ours, requiring a specific
+value to be recovered from a long serialised structure.
+RULER~\cite{hsieh2024ruler} generates synthetic long-context tasks with
+controllable difficulty, and makes the case that effective context length
+is usually far shorter than advertised.
+LongBench~\cite{bai2024longbench} offers a broad multi-task suite, and
+Liu et al.~\cite{liu2024lost} document the positional sensitivity, 
+information in the middle of a context is used less reliably than
+information at either end, which is why our generator controls the
+depth at which the answer is planted.
+
+None of these supplies ground-truth structural role labels for every token,
+and none permits delimiter density to be varied while records, answer and
+prompt length are held fixed. Both are requirements of the central
+hypothesis rather than conveniences, which is why Section~\ref{sec:method:data}
+uses a controlled generator instead. We ran InfiniteBench's key-value
+retrieval task as an external check, reported in
+Section~\ref{sec:results:retrievekv}; it confirms the dose-response claim by
+returning the null that claim predicts at its delimiter density of $0.060$.
+We did not run RULER or LongBench and make no claim about our method's
+behaviour on them.
+
+The most recent work in this area moves the question from which tokens to
+keep to where they are kept. Yuan et al.~\cite{yuan2026hbm} sort tokens
+into four tiers, high-bandwidth memory, host memory, compressed and evicted,
+and show that on chain-of-thought reasoning the accuracy cost depends only on
+how many tokens are permanently discarded and not on how few remain resident,
+so that moving a token to host memory and prefetching it back at full
+precision is free in accuracy terms and costs $5$ to $7\%$ in transfer
+time. One of their four tiers does store tokens at reduced precision, and
+their finding there is the sharpest available contrast with ours: $8$-bit
+storage at a $5\%$ eviction rate drops accuracy from $58$ to $20\%$, which
+they read as reasoning tokens being unusually precision-sensitive. Our INT4
+measurement is a null rather than a gain, so the two findings do not
+conflict; they also are not directly comparable, differing in bit width,
+model, task and harness at once. We offer one conjecture about why they
+might differ, and label it as such: a chain-of-thought token has
+arithmetic performed on it downstream, whereas a retrieved record id need
+only survive being copied out. Nothing in either paper tests that reading.
+Two further things separate their setting from ours. Its selection signal is
+cumulative attention, so it is not structure-aware in the sense this paper
+means, despite the word semantics in its title; and because it relocates
+tokens rather than choosing among them under a fixed budget, the
+reservation-versus-reweighting question does not arise for it at all, which is
+why its entry in Table~\ref{tab:related} is marked not applicable. It is
+nonetheless the sharpest available statement of the alternative to eviction,
+and a fair reading is that our results bound how much a better-chosen kept set
+can buy when eviction is genuinely forced, not that eviction is the right
+choice whenever host memory and spare bandwidth are available.
+
+% -------------------------------------------------------------------

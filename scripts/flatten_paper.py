@@ -198,6 +198,133 @@ def _convert_tabularx(text: str) -> str:
     return "".join(out)
 
 
+# Inline math that pandoc would wrap in OMML (Office Math). Word renders OMML
+# correctly, but most text extractors -- including Turnitin's and the one our
+# reviewer used -- drop it silently, which turned "where $12$ to $48\%$ of
+# tokens" into "where to of tokens". Every figure in this paper is a plain
+# number, so for the .docx path we render simple math as literal text and keep
+# only genuinely structural math (fractions, sums, matrices) as equations.
+_MATH_SYMBOL = {
+    BS + "pm": "±",
+    BS + "times": "×",
+    BS + "approx": "≈",
+    BS + "leq": "≤",
+    BS + "geq": "≥",
+    BS + "le": "≤",
+    BS + "ge": "≥",
+    BS + "cdot": "·",
+    BS + "ldots": "...",
+    BS + "alpha": "α",
+    BS + "beta": "β",
+    BS + "rho": "ρ",
+    BS + "sigma": "σ",
+    BS + "delta": "δ",
+    BS + "Delta": "Δ",
+    BS + "mu": "μ",
+    BS + "lambda": "λ",
+    BS + "theta": "θ",
+    BS + "epsilon": "ε",
+    BS + "chi": "χ",
+    BS + "pi": "π",
+    BS + "infty": "∞",
+    BS + "%": "%",
+    BS + ",": " ",
+    BS + ";": " ",
+    BS + "!": "",
+    BS + " ": " ",
+}
+
+
+_SUPERSCRIPT = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "-": "⁻", "+": "⁺", "n": "ⁿ",
+}
+
+
+def _plainify_one(inner: str) -> str | None:
+    """Render one inline-math body as text, or None if it must stay math."""
+    # A blank line can never occur inside inline math: if we see one, the two
+    # dollars we matched belong to different spans, so refuse the match.
+    if "\n\n" in inner:
+        return None
+    s = inner.replace("\n", " ")                   # math may wrap a line
+    s = s.replace("{,}", ",")                      # $3{,}630$ -> 3,630
+    for frm in sorted(_MATH_SYMBOL, key=len, reverse=True):
+        s = s.replace(frm, _MATH_SYMBOL[frm])
+    # \mathrm{VALUE} / \text{x} / \mathit{x} -> their contents
+    s = re.sub(BS + BS + r"(?:mathrm|mathit|mathbf|text|textsc)\{([^{}]*)\}", r"\1", s)
+    # Exponents become Unicode superscripts; anything else stays real math,
+    # because a bare ^ is illegal outside math mode in the LaTeX we emit.
+    def _sup(m: re.Match) -> str:
+        body = m.group(1)
+        try:
+            return "".join(_SUPERSCRIPT[c] for c in body)
+        except KeyError:
+            return "\x00"                           # marker: refuse this span
+    s = re.sub(r"\^\{([^{}]*)\}", _sup, s)          # 10^{-5} -> 10<sup>-5</sup>
+    s = re.sub(r"\^(.)", lambda m: _sup(m), s)
+    s = re.sub(r"_\{([^{}]*)\}", r"\1", s)          # F_{1}   -> F1
+    s = re.sub(r"_([A-Za-z0-9])", r"\1", s)         # F_1     -> F1
+    s = s.replace("~", " ")
+    # Anything still carrying TeX syntax is real math: leave the span alone.
+    if any(c in s for c in (BS, "{", "}", "_", "^", "\x00")):
+        return None
+    # The result is spliced back into LaTeX source, so re-escape the characters
+    # that are special there. Missing this turns "30%" into a comment and eats
+    # the rest of the line, including a closing brace.
+    for ch in ("%", "&", "#"):
+        s = s.replace(ch, BS + ch)
+    return s
+
+
+def plainify_inline_math(text: str) -> tuple[str, int, int]:
+    """Convert simple $...$ spans to text. Returns (text, converted, kept).
+
+    Dollars are paired by scanning left to right rather than by regex, so the
+    opening/closing parity cannot drift: a regex that is allowed to span a line
+    break will happily pair the close of one span with the open of the next.
+    """
+    out: list[str] = []
+    conv = kept = 0
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch != "$":
+            out.append(ch)
+            i += 1
+            continue
+        if i and text[i - 1] == BS:                 # an escaped \$ is a literal
+            out.append(ch)
+            i += 1
+            continue
+        if text.startswith("$$", i):                # display math: copy intact
+            j = text.find("$$", i + 2)
+            if j == -1:
+                out.append(text[i:])
+                break
+            out.append(text[i:j + 2])
+            i = j + 2
+            continue
+        # find the matching close, skipping escaped dollars
+        j = i + 1
+        while j < n and not (text[j] == "$" and text[j - 1] != BS):
+            j += 1
+        if j >= n:                                  # unterminated: copy intact
+            out.append(text[i:])
+            break
+        body = text[i + 1:j]
+        plain = _plainify_one(body)
+        if plain is None:
+            out.append("$" + body + "$")
+            kept += 1
+        else:
+            out.append(plain)
+            conv += 1
+        i = j + 1
+    return "".join(out), conv, kept
+
+
 def main() -> None:
     src_dir = sys.argv[1] if len(sys.argv) > 1 else "paper"
     out_path = sys.argv[2] if len(sys.argv) > 2 else "build/paper_flat.tex"
@@ -247,6 +374,9 @@ def main() -> None:
         text,
     )
 
+    # --- simple inline math -> literal text, so extractors keep the numbers
+    text, math_conv, math_kept = plainify_inline_math(text)
+
     # --- a class pandoc is happy with; keep the body verbatim
     body = text[text.index(BS + "begin{document}") :]
     preamble = (
@@ -270,6 +400,7 @@ def main() -> None:
     print(f"  tables            : {out.count(BS + 'begin{tabular}')}")
     print(f"  figures           : {out.count(BS + 'includegraphics')}")
     print(f"  TODO markers      : {out.count('[TODO:')}")
+    print(f"  inline math -> text: {math_conv} converted, {math_kept} kept as math")
     assert left == 0, "an \\input survived -- pandoc would silently drop it"
 
 

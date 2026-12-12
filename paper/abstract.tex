@@ -1,38 +1,47 @@
-% ABSTRACT --- target ~300 words. Every figure here is also in a generated
+% ABSTRACT --- target ~340 words. Every figure here is also in a generated
 % table; if the pipeline is re-run, re-check this against them.
 % NOTE: three claims here (long context, the eager-attention cost, and the
 % attention-bias non-replication) live in the Supplementary Material, and
 % main.tex says so. Do not cut them without updating that passage.
+% NOTE: the Mandal sentence attributes the allocator and the probing idea to
+% prior work. That attribution is required (reviewer item: the title and
+% abstract must never imply role-aware allocation was invented here). Do not
+% remove it, and do not add a numbered citation: IEEE style keeps the
+% abstract citation-free, so Section II carries the reference.
 Transformer inference is bounded by the key-value (KV) cache, whose size
 grows linearly with prompt length. Existing eviction methods rank tokens by
 a single attention-derived score and are blind to what a token \emph{is};
 on schema-dense prompts such as JSON, XML and tables, where $12$ to $48\%$ of
 tokens are pure structure, this preferentially discards the data and keeps
 the punctuation: at a $30\%$ budget SnapKV retains $33.5\%$ of
-delimiters against $23.8\%$ of answer-bearing values. We make eviction
-role-conditional without retraining the model, labelling each token
-\textsc{delimiter}, \textsc{key} or \textsc{value} with a small linear probe,
-and evaluate under INT4 and INT2 KV quantization. Over $3{,}630$ evaluations
+delimiters against $23.8\%$ of answer-bearing values. Role-conditional
+allocation and the linear role probe are not ours; we take both from prior
+work by Mandal. We ask what becomes of that allocator under low-bit storage, along a
+controlled density axis, and against a score-reweighting control. Labelling each token
+\textsc{delimiter}, \textsc{key} or \textsc{value} on a controlled synthetic
+generator that supplies exact role labels, we evaluate under INT4 and INT2 KV
+quantization. Over $3{,}630$ evaluations
 on Phi-3-mini-4k-instruct with oracle roles, \emph{reserving} cache budget
 per role answers $0.520 \pm 0.151$ more questions than SnapKV at a $30\%$
 budget and $0.440 \pm 0.160$ more than \emph{reweighting} scores by role
 under an identical scoring function, and composes with 4-bit storage at a
-$20\%$ budget for $13.1\times$ compression at no measurable accuracy cost
-($0.080 \pm 0.076$ at a $30\%$ budget). The separation replicates on
-Qwen2.5-7B-Instruct over $15{,}600$ further evaluations across three seeds
-($n = 600$ per cell), in every budget--precision cell, winning $73$ prompts
-to $2$ at a $5\%$ budget ($19.95\times$ compression), and persists but does
-not measurably grow at $16{,}384$ tokens under windowed rescoring. The
+$20\%$ budget for $13.1\times$ compression at no measurable accuracy cost.
+The separation replicates on
+Qwen2.5-7B-Instruct over $15{,}600$ evaluations across three seeds, in every
+budget--precision cell and by $73$ prompts to $2$ at a $5\%$ budget
+($19.95\times$ compression), and persists at $16{,}384$ tokens. The
 advantage tracks delimiter density across eight formats ($r = 0.72$), and a
 prose control with no \textsc{key} tokens finds none of it: there the method
 costs two to four points of needle retention rather than helping. Replacing
-the oracle with a deployable $2{,}691$-parameter probe on Qwen2.5-0.5B, at a
+the oracle with a learned $2{,}691$-parameter probe on Qwen2.5-0.5B, at a
 margin selected on disjoint validation data, still answers $0.220$ more
 questions than SnapKV at a $30\%$ budget on held-out data
-($p = 5.9 \times 10^{-5}$); notably that $0.875$-macro-F$_1$ probe succeeds
+($p = 5.9 \times 10^{-5}$); that $0.875$-macro-F$_1$ probe succeeds
 where our $0.947$ Phi-3 probe does not, so classifier accuracy is not what
-governs deployability. We further report that the per-token attention bias
-assumed in this literature does not replicate on our model, give the
-budget-share mechanism the evidence supports, and note that eager
-attention---assumed to cost only memory---costs Qwen $0.28$ exact match on an
-\emph{uncompressed} cache, so eager-measured baselines may be understated.
+governs whether the substitution survives. We further report that the
+per-token attention bias assumed in this literature does not replicate on our
+model, give the budget-share account the evidence favours, and note that eager
+attention costs Qwen2.5-7B $0.28$ exact match on an \emph{uncompressed}
+cache, so eager-measured baselines on that model may be understated. This is an algorithmic study rather than a serving
+system; validation on a real high-density public benchmark remains future
+work.
