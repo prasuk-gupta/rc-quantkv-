@@ -22,7 +22,11 @@ point. The paper on Overleaf is updated, and I am attaching two documents for
 your review.
 
 Research paper (Overleaf):
-https://www.overleaf.com/project/6b03e912e66cf4e20d1ecb6d
+Overleaf (read-only): paste the project's sharing link here before sending.
+Get it from Overleaf: Share -> Copy sharing link. It carries an access
+token, so it is deliberately NOT stored in this repository, which is
+public. The bare /project/<id> URL returns "Restricted" to anyone who is
+not an invited collaborator -- do not send that one.
 
 Attached:
 

@@ -35,9 +35,9 @@ ITEMS = [
 
     ("2. Shorten the paper; move detail to Supplementary Material",
      "Done, with honest numbers.",
-     "The main manuscript went from 27 to 25 pages and from 19,530 to 17,497 "
-     "words. Moved into the Supplementary Material, which grew from 5,814 to "
-     "7,939 words: the random-baseline control, the low-density control, the "
+     "The main manuscript went from 27 to 25 pages and from 20,937 to 18,960 "
+     "words. Moved into the Supplementary Material, which grew from 5,889 to "
+     "8,039 words: the random-baseline control, the low-density control, the "
      "span-level decision-margin diagnostic, and the probing / long-context "
      "background survey. The supplement sits after the references in the same "
      "compile, so every cross-reference still resolves.",
@@ -50,14 +50,20 @@ ITEMS = [
 
     ("3. Do not repeat the novelty defence",
      "Done.",
-     "The defence now appears once, in Section II-E (the Mandal subsection) "
-     "with the comparison table in Section II-F and one short reminder in the "
-     "Conclusion. Deleted the duplicated “five moves” paragraph from "
+     "It now appears in three places, each doing a different job: the novelty "
+     "subsection in Section I-C, the attribution and comparison in "
+     "Sections II-E and II-F, and a four-line reminder at the head of the "
+     "Conclusion that points back to both. Deleted the duplicated "
+     "“five moves” paragraph from "
      "the Methodology and retitled that subsection from “Novelty and "
      "system overview” to “System overview”; compressed the "
      "prior-art comparison in the Introduction to a pointer.",
      "Attribution at the point of use was deliberately kept everywhere: only "
-     "the re-argument was removed, never a citation."),
+     "the re-argument was removed, never a citation. The Methodology and "
+     "Results now cite Mandal only where a specific setting or number comes "
+     "from that work, never to re-argue the contribution. The Conclusion "
+     "had no such reminder before; it was added because your note asks for "
+     "one concise discussion reminder."),
 
     ("4. Keep the Mandal relationship transparent",
      "Kept, and strengthened in the abstract.",
@@ -87,7 +93,7 @@ ITEMS = [
     ("6. Do not describe the system as production-ready",
      "Already held, and made prominent.",
      "The Conclusion states the work is “an algorithmic study of how role "
-     "information should control cache allocation rather than a "
+     "information should control cache allocation rather than as a "
      "deployment-ready system”, and the abstract now closes on the same "
      "point. The eager-attention and materialised-score overheads keep their "
      "own appendix.",
@@ -100,7 +106,7 @@ ITEMS = [
      "generator. The Conclusion states that InfiniteBench removes part of the "
      "exposure but sits at a delimiter density of 0.060, below anything the "
      "method targets, and that what it cannot supply is a public task at high "
-     "density — “constructing one, or finding one, is the most direct "
+     "density — “Constructing one, or finding one, is the most direct "
      "way to close the remaining gap.”",
      "No new dataset was run, in line with your instruction not to require "
      "one."),
