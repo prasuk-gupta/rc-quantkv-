@@ -25,7 +25,7 @@ ITEMS = [
      "extractors drop OMML silently, which is exactly how “where $12$ to "
      "$48\\%$ of tokens” became “where to of tokens”. "
      "scripts/flatten_paper.py now renders simple inline math as literal text "
-     "before pandoc sees it (1,351 spans converted; 63 genuinely structural "
+     "before pandoc sees it (1,352 spans converted; 63 genuinely structural "
      "ones stay as equations) and re-escapes LaTeX specials, so a converted "
      "“30%” cannot comment out the rest of a line.",
      "Verified two ways: pdftotext on page 1 of the PDF shows every number; "
@@ -51,7 +51,7 @@ ITEMS = [
     ("3. Do not repeat the novelty defence",
      "Done.",
      "The defence now appears once, in Section II-E (the Mandal subsection) "
-     "with the comparison table in Section II-H and one short reminder in the "
+     "with the comparison table in Section II-F and one short reminder in the "
      "Conclusion. Deleted the duplicated “five moves” paragraph from "
      "the Methodology and retitled that subsection from “Novelty and "
      "system overview” to “System overview”; compressed the "
